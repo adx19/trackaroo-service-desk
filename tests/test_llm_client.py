@@ -133,3 +133,51 @@ def test_parse_duration() -> None:
     assert parse_duration("2") == 2
     assert parse_duration("120ms") == 0.12
     assert parse_duration("soon") is None
+
+
+@respx.mock
+async def test_connection_errors_are_retried_with_growing_pauses() -> None:
+    connect = httpx.ConnectError("blip")
+    respx.post(URL).mock(
+        side_effect=[
+            connect,
+            connect,
+            connect,
+            connect,
+            httpx.ReadTimeout("slow"),
+            completion(json.dumps(GOOD)),
+        ]
+    )
+    async with httpx.AsyncClient() as http:
+        llm, sleeps = client(http, rpm=1000, tpm=10**7)  # no rate-limit pauses here
+        res = await llm.extract(thread(), Deadline(110))
+    assert res.out is not None and res.calls == 1
+    assert len(sleeps.calls) == 5 and sleeps.calls == sorted(sleeps.calls) and sleeps.calls[0] > 0
+
+
+@respx.mock
+async def test_server_errors_back_off_like_connection_errors() -> None:
+    respx.post(URL).mock(side_effect=[httpx.Response(503), httpx.Response(503), completion(json.dumps(GOOD))])
+    async with httpx.AsyncClient() as http:
+        llm, sleeps = client(http, rpm=1000, tpm=10**7)  # no rate-limit pauses here
+        res = await llm.extract(thread(), Deadline(110))
+    assert res.out is not None and sleeps.calls[1] > sleeps.calls[0]
+
+
+@respx.mock
+async def test_endless_connection_errors_stop_inside_the_deadline() -> None:
+    respx.post(URL).mock(side_effect=httpx.ConnectError("down"))
+    async with httpx.AsyncClient() as http:
+        llm, sleeps = client(http, rpm=1000, tpm=10**7)  # no rate-limit pauses here
+        res = await llm.extract(thread(), Deadline(110))
+    assert res.out is None and "ConnectError" in (res.error or "")
+    assert sum(sleeps.calls) < 110 - 15
+
+
+@respx.mock
+async def test_no_retry_pause_when_the_deadline_is_nearly_gone() -> None:
+    respx.post(URL).mock(side_effect=httpx.ConnectError("down"))
+    async with httpx.AsyncClient() as http:
+        llm, sleeps = client(http, rpm=1000, tpm=10**7)  # no rate-limit pauses here
+        res = await llm.extract(thread(), Deadline(18))
+    assert res.out is None and sleeps.calls == []

@@ -203,7 +203,18 @@ class LLMClient:
             **self.extra,
         }
         headers = {"Authorization": f"Bearer {self.api_key}"}
-        for _attempt in range(4):
+        transient = 0  # connection errors, timeouts and 5xx so far
+
+        def backoff() -> float | None:
+            """Pause after a transient failure: 1, 2, 4, 8, 8, 8 s, only inside the deadline."""
+            nonlocal transient
+            transient += 1
+            wait = min(8.0, 2.0 ** (transient - 1))
+            if transient > 6 or wait > deadline.remaining() - self.margin_s - 5:
+                return None
+            return wait
+
+        for _attempt in range(10):
             async with self.limiter.lock:
                 wait = self.limiter.wait_needed(est)
                 if wait > deadline.remaining() - self.margin_s:
@@ -217,8 +228,9 @@ class LLMClient:
                 r = await self.http.post(self.url, json=body, headers=headers, timeout=timeout)
             except httpx.TransportError as e:
                 res.error = f"transport: {type(e).__name__}"
-                if deadline.remaining() < self.margin_s + 5:
+                if (pause := backoff()) is None:
                     return None
+                await self.sleep(pause)
                 continue
             res.calls += 1
             if r.status_code == 200:
@@ -253,8 +265,11 @@ class LLMClient:
                 body = {k: v for k, v in body.items() if k not in self.extra}
                 self.extra = {}
                 continue
-            if r.status_code >= 500 and deadline.remaining() > self.margin_s + 5:
-                await self.sleep(1.0)
+            if r.status_code >= 500:
+                res.error = f"http {r.status_code}"
+                if (pause := backoff()) is None:
+                    return None
+                await self.sleep(pause)
                 continue
             res.error = f"http {r.status_code}: {r.text[:300]}"
             return None
