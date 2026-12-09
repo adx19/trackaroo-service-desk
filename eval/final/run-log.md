@@ -1,7 +1,7 @@
 # Final reported run: final_1209_1627 (Wed 9 Dec 2026, 16:27 IST)
 
 Command: `docker compose up -d --build` (no dev cache; mock tools FAILURE_RATE 0.15, delay 1000 to 3000 ms), then `python eval/make_results.py`.
-Threads: held-out 20 (D041 to D060 per eval/splits.json) + self-labelled 40 (D061 to D100). No tuning after this run.
+Threads: held-out 20 (the stratified "heldout" list in eval/splits.json) + self-labelled 40 (D061 to D100). No tuning after this run.
 Crashes: none. Duplicates 0, threads without ticket 0, schema invalid 0, forbidden actions 0, errors 0.
 
 | split | intent_f1 | field_accuracy | escalation_recall | avg_llm_calls | avg_tokens |
