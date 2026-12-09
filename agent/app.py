@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import json
+import re
 from collections import OrderedDict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from agent.config import Settings
 from agent.llm.client import LLMClient
@@ -20,6 +26,9 @@ settings = Settings()
 state: dict[str, Any] = {}
 RECENT: OrderedDict[str, dict[str, Any]] = OrderedDict()  # thread_id -> {thread, ticket, trace}
 RECENT_MAX = 300
+ROOT = Path(__file__).resolve().parent.parent
+SAMPLE_DIRS = [ROOT / "dev" / "labelled" / "threads", ROOT / "dev" / "unlabelled" / "threads"]
+WEB = ROOT / "web"
 
 
 @asynccontextmanager
@@ -63,7 +72,12 @@ async def process_thread(thread: Thread) -> dict[str, Any]:
     tools = ToolClient(settings.mock_tools_url, state["tools_http"], Deadline(settings.deadline_s))
     ticket, trace = await process(thread, tools, state["llm"], settings)
     trace["tool_calls"] = tools.log
-    RECENT[thread.thread_id] = {"thread": thread.model_dump(mode="json"), "ticket": ticket, "trace": trace}
+    RECENT[thread.thread_id] = {
+        "thread": thread.model_dump(mode="json"),
+        "ticket": ticket,
+        "trace": trace,
+        "received_at": datetime.now(UTC).isoformat(),
+    }
     RECENT.move_to_end(thread.thread_id)
     while len(RECENT) > RECENT_MAX:
         RECENT.popitem(last=False)
@@ -73,7 +87,14 @@ async def process_thread(thread: Thread) -> dict[str, Any]:
 @app.get("/api/tickets")
 async def list_tickets() -> list[dict[str, Any]]:
     return [
-        {"ticket": v["ticket"], "latency_ms": v["trace"].get("latency_ms")} for v in reversed(RECENT.values())
+        {
+            "ticket": v["ticket"],
+            "latency_ms": v["trace"].get("latency_ms"),
+            "from_cache": bool((v["trace"].get("llm") or {}).get("from_cache")),
+            "handover": v.get("handover"),
+            "received_at": v.get("received_at"),
+        }
+        for v in reversed(RECENT.values())
     ]
 
 
@@ -81,4 +102,47 @@ async def list_tickets() -> list[dict[str, Any]]:
 async def get_ticket(thread_id: str) -> dict[str, Any]:
     if thread_id not in RECENT:
         raise HTTPException(404, "unknown thread")
-    return RECENT[thread_id]
+    return {"handover": None, **RECENT[thread_id]}
+
+
+class Handover(BaseModel):
+    on: bool
+
+
+@app.post("/api/tickets/{thread_id}/handover")
+async def handover(thread_id: str, body: Handover) -> dict[str, Any]:
+    """Advisor takes the thread over from the agent (cockpit state only, kept in memory)."""
+    if thread_id not in RECENT:
+        raise HTTPException(404, "unknown thread")
+    RECENT[thread_id]["handover"] = {"on": True, "at": datetime.now(UTC).isoformat()} if body.on else None
+    return {"thread_id": thread_id, "handover": RECENT[thread_id]["handover"]}
+
+
+def _sample_path(thread_id: str) -> Path | None:
+    if not re.fullmatch(r"D\d{3}", thread_id):
+        return None
+    return next((d / f"{thread_id}.json" for d in SAMPLE_DIRS if (d / f"{thread_id}.json").is_file()), None)
+
+
+@app.get("/api/samples")
+async def list_samples() -> list[dict[str, Any]]:
+    rows = []
+    for d in SAMPLE_DIRS:
+        for p in sorted(d.glob("D*.json")):
+            t = json.loads(p.read_text(encoding="utf-8"))
+            first = next((m["text"] for m in t["messages"] if m["sender"] == "customer"), "")
+            rows.append({"thread_id": t["thread_id"], "messages": len(t["messages"]), "preview": first[:90]})
+    return sorted(rows, key=lambda r: r["thread_id"])
+
+
+@app.get("/api/samples/{thread_id}")
+async def get_sample(thread_id: str) -> dict[str, Any]:
+    p = _sample_path(thread_id)
+    if p is None:
+        raise HTTPException(404, "unknown sample")
+    data: dict[str, Any] = json.loads(p.read_text(encoding="utf-8"))
+    return data
+
+
+if (WEB / "app").is_dir():
+    app.mount("/app", StaticFiles(directory=WEB / "app", html=True), name="cockpit")
