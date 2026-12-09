@@ -105,3 +105,35 @@ def caps_rage(text: str) -> bool:
         else:
             run = 0
     return False
+
+
+# ---- was there a booking before the customer's change? --------------------------------------------
+_BOOKED = [
+    re.compile(p, _F)
+    for p in (
+        r"\bbooked\b",
+        r"\b(my|meri|mera)\s+(\w+\s+)?booking\b",
+        r"\bbooking\s+(on|for|hai|thi|tha|was|is)\b",
+        r"\bservice\s+(\S+\s+){0,2}?(ko\s+)?(hai|tha|thi)\b",
+        r"\b(shift|reschedule|postpone|prepone)\b",
+        r"बुक\s*(है|था|थी)",
+    )
+]
+_NEW_REQUEST = re.compile(r"karw|karn|karaa|kara\b|chahiye|hi hai", _F)
+_DEALER_CONFIRM = re.compile(
+    r"\b(is|are|been)\s+booked\b|\bbooked\b|\bconfirmed\b|\bdone\b|\bnoted\b|kar diya|kar diye|बुक\s*(कर|हो)",
+    _F,
+)
+
+
+def customer_says_booked(text: str) -> bool:
+    t = _norm(text)
+    for p in _BOOKED:
+        m = p.search(t)
+        if m and not _NEW_REQUEST.search(m.group(0)):
+            return True
+    return False
+
+
+def dealer_confirms(text: str) -> bool:
+    return bool(_DEALER_CONFIRM.search(_norm(text)))
