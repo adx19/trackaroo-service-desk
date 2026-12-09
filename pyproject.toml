@@ -18,6 +18,9 @@ extend-exclude = ["mock-tools", "eval/run_dev.py", "eval/score.py"]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["SIM905"]
 
+[tool.ruff.lint.per-file-ignores]
+"agent/llm/prompt.py" = ["E501"]
+
 [tool.mypy]
 python_version = "3.13"
 files = ["agent"]
