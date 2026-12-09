@@ -1,0 +1,9 @@
+# Dev only (tuning): caches LLM answers per prompt version + model + thread, so reruns after
+# rule-only changes cost no quota. Never used for results.json.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+services:
+  agent:
+    environment:
+      LLM_CACHE_DIR: /cache
+    volumes:
+      - ./eval/.cache/agent:/cache
