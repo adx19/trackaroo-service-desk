@@ -3,7 +3,11 @@
 Conventions (from the dev labels):
 - plain weekday = its next occurrence after the reference date;
 - "next <weekday>" / "agle hafte <weekday>" = that weekday in the following Mon-Sun week;
-- several candidates: the last one wins, except one marked "nahi" / "ki jagah" / "instead of".
+- several candidates: the last one wins, except one marked "nahi" / "ki jagah" / "instead of";
+- a number that belongs to an address ("4th sector", "phase 2") or a time range ("6-7 baje", "shaam 5-6")
+  is never a date;
+- a match is strong (a weekday, aaj/kal/parso, a day with its month, "21st", "20 tareekh") or weak (a bare
+  number with "ko" or "se"): callers never book from a weak match alone.
 """
 
 from __future__ import annotations
@@ -52,6 +56,60 @@ NEGATORS_AFTER = {"nahi", "nahin", "nai", "not", "cancel", "नहीं"}
 NEGATORS_BEFORE = {"instead", "except"}  # "instead of tuesday"
 NEXT_WORDS = {"next", "agle", "agla", "agli", "अगले"}
 
+# a number right before these words is part of an address ("4th sector", "12th main", "3rd floor")
+ADDRESS_AFTER = {
+    "block",
+    "blk",
+    "cross",
+    "main",
+    "floor",
+    "stage",
+    "phase",
+    "sector",
+    "road",
+    "rd",
+    "street",
+    "layout",
+    "nagar",
+    "lane",
+    "colony",
+    "avenue",
+    "ब्लॉक",
+    "ब्लाक",
+    "क्रॉस",
+    "मेन",
+    "मंजिल",
+    "स्टेज",
+    "फेज",
+    "फेज़",
+    "सेक्टर",
+    "रोड",
+    "गली",
+    "नगर",
+    "लेआउट",
+}
+# ... and a number right after these ("phase 2", "sector 6", "सेक्टर 7")
+ADDRESS_BEFORE = {
+    "block",
+    "blk",
+    "stage",
+    "phase",
+    "sector",
+    "floor",
+    "lane",
+    "flat",
+    "house",
+    "ब्लॉक",
+    "ब्लाक",
+    "स्टेज",
+    "फेज",
+    "फेज़",
+    "सेक्टर",
+    "मंजिल",
+}
+# a number right before these is a time ("6 baje", "5-6 pm")
+TIME_AFTER = {"baje", "bje", "am", "pm", "बजे", "o'clock", "oclock", "min", "mins", "minute", "ghante"}
+
 # split on spaces and punctuation only: \w would cut Devanagari words at their vowel signs
 TOKEN = re.compile(r"[^\s.,!?;:()\[\]{}\"'“”‘’…|<>*~]+")
 ORDINAL = re.compile(r"^(\d{1,2})(st|nd|rd|th)?$")
@@ -96,14 +154,33 @@ def _weekday_date(wd: int, ref: date, next_week: bool) -> date:
     return ref + timedelta(days=delta)
 
 
-def resolve_date(expr: str, ref: date) -> date | None:
+def _is_time(toks: list[str], i: int) -> bool:
+    """The number at i is a time: before "baje"/"pm", after "shaam"/"subah", or the start of "6 se 7 baje"."""
+    prev = toks[i - 1] if i else ""
+    nxt = toks[i + 1] if i + 1 < len(toks) else ""
+    if nxt in TIME_AFTER or prev in WINDOW_WORDS or prev in {"at", "around", "by", "between", "beech"}:
+        return True
+    after = toks[i + 2 : i + 4]
+    return nxt in {"se", "to", "-"} and len(after) == 2 and after[0].isdigit() and after[1] in TIME_AFTER
+
+
+def _is_address(toks: list[str], i: int) -> bool:
+    prev = toks[i - 1] if i else ""
+    nxt = toks[i + 1] if i + 1 < len(toks) else ""
+    return nxt in ADDRESS_AFTER or prev in ADDRESS_BEFORE
+
+
+def resolve_date_ex(expr: str, ref: date) -> tuple[date | None, bool]:
+    """The date the expression asks for, and whether it came from a strong match."""
     toks = _tokens(expr)
-    candidates: list[tuple[int, date, bool]] = []  # (token index, date, is_explicit_day_number)
+    # (token index, date, is_explicit_day_number, strong)
+    candidates: list[tuple[int, date, bool, bool]] = []
     for i, t in enumerate(toks):
         prev = toks[i - 1] if i else ""
         nxt = toks[i + 1] if i + 1 < len(toks) else ""
         got: date | None = None
         explicit = False
+        strong = True
         if t in RELATIVE:
             got = ref + timedelta(days=RELATIVE[t])
         elif t in WEEKDAYS and not (t == "sat" and nxt in {"sri", "shri", "sat"}):
@@ -111,36 +188,49 @@ def resolve_date(expr: str, ref: date) -> date | None:
                 prev in {"hafte", "week", "हफ्ते"} and i >= 2 and toks[i - 2] in NEXT_WORDS
             )
             got = _weekday_date(WEEKDAYS[t], ref, next_week)
-        elif m := DAY_MONTH.match(t):
+        elif (m := DAY_MONTH.match(t)) and not _is_time(toks, i) and not _is_address(toks, i):
             mon_s = m.group(2)
             month = int(mon_s) if mon_s.isdigit() else MONTHS.get(mon_s)
             if month:
                 got, explicit = _month_day(int(m.group(1)), ref, month), True
-        elif m := ORDINAL.match(t):
+                strong = not mon_s.isdigit()  # "16-jan" is strong, "16-1" could be anything
+        elif (m := ORDINAL.match(t)) and not _is_time(toks, i) and not _is_address(toks, i):
             day = int(m.group(1))
-            is_day = (
-                bool(m.group(2))
-                or nxt
-                in {"tareekh", "tarikh", "तारीख", "ko", "को", "jan", "january", "feb", "february", "se"}
-                or prev in MONTHS
-            )
-            if nxt in {"baje", "am", "pm", "बजे", "min", "mins", "minute", "ghante", "km", "k", "lakh"}:
+            month = MONTHS.get(nxt) or MONTHS.get(prev)
+            strong = bool(m.group(2)) or nxt in {"tareekh", "tarikh", "तारीख"} or month is not None
+            is_day = strong or nxt in {"ko", "को", "se"}
+            if nxt in {"km", "k", "lakh"}:
                 is_day = False
             if is_day:
-                month = MONTHS.get(nxt) or MONTHS.get(prev)
                 got, explicit = _month_day(day, ref, month), True
         if got is not None:
-            candidates.append((i, got, explicit))
+            candidates.append((i, got, explicit, strong))
 
     live = [c for c in candidates if not _negated(toks, c[0])]
     if not live:
-        return None
-    last_i, last, _ = live[-1]
+        return None, False
+    last_i, last, _, last_strong = live[-1]
     # "Monday 18th" / "Wednesday 20th": an explicit day number next to a weekday wins
-    for i, d, explicit in live:
+    for i, d, explicit, strong in live:
         if explicit and abs(i - last_i) <= 2 and i != last_i:
-            return d
-    return last
+            return d, strong or last_strong
+    return last, last_strong
+
+
+def resolve_date(expr: str, ref: date) -> date | None:
+    return resolve_date_ex(expr, ref)[0]
+
+
+def names_day(expr: str, d: date) -> bool:
+    """The phrase names day d: its day number (not a time or an address) or its weekday."""
+    toks = _tokens(expr)
+    for i, t in enumerate(toks):
+        if WEEKDAYS.get(t) == d.weekday():
+            return True
+        m = ORDINAL.match(t)
+        if m and int(m.group(1)) == d.day and not _is_time(toks, i) and not _is_address(toks, i):
+            return True
+    return False
 
 
 WINDOW_WORDS = {
@@ -184,6 +274,7 @@ def _hour_window(h: int, suffix: str) -> str | None:
 def resolve_window(expr: str) -> str | None:
     text = unicodedata.normalize("NFKC", expr).lower()
     found: list[tuple[int, str]] = []
+    hours: list[tuple[int, str, bool]] = []
     for t in TOKEN.finditer(text):
         w = WINDOW_WORDS.get(t.group())
         if w:
@@ -195,7 +286,9 @@ def resolve_window(expr: str) -> str | None:
             continue  # a bare number is a date, not a time
         w = _hour_window(int(m.group(1)), suffix.replace("बजे", "baje"))
         if w:
-            found.append((m.start(), w))
+            hours.append((m.start(), w, suffix in {"am", "pm"}))
+    # "shaam 7 baje": a window word decides; a bare hour counts only without one, am/pm always
+    found += [(i, w) for i, w, ampm in hours if ampm or not found]
     if not found:
         return None
     return sorted(found)[-1][1]

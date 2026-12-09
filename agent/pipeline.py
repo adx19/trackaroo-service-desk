@@ -17,7 +17,7 @@ from agent.booking import book
 from agent.config import Settings
 from agent.llm.client import LLMClient, LLMResult
 from agent.models import LLMOut, Thread
-from agent.rules.dates import resolve_date, resolve_window
+from agent.rules.dates import names_day, resolve_date, resolve_date_ex, resolve_window
 from agent.rules.entities import canonical_model, canonical_models, find_regs, normalize_reg
 from agent.rules.evidence import verify_quotes
 from agent.rules.signals import (
@@ -86,8 +86,8 @@ def rules_only(thread: Thread, angry: bool) -> LLMOut:
                 break
     slot = None
     for m in reversed([m for m in thread.messages if m.sender == "customer"]):
-        d = resolve_date(m.text, m.ts.date())
-        if d:
+        d, strong = resolve_date_ex(m.text, m.ts.date())
+        if d and strong:
             slot = {"q": "", "d": d.isoformat(), "w": resolve_window(m.text)}
             break
     return LLMOut.model_validate(
@@ -229,23 +229,42 @@ async def process(
         model = mentioned_models[0] if mentioned_models else None
         reg = mentioned_regs[0] if mentioned_regs else None
 
-    # 5. requested slot (rules resolve the customer's own words; the LLM's date is the fallback)
+    # 5. requested slot (rules resolve the customer's own words; the LLM's date is the fallback).
+    # A slot is booked only when its date comes from a date phrase in a customer message.
     requested: dict[str, str] | None = None
     wants = False
+    bookable = False
     slot_date: date | None = None
+
+    def customer_says(d: date) -> bool:
+        return any(resolve_date(m.text, m.ts.date()) == d for m in cust)
+
     if intent in BOOKING_INTENTS and out.slot is not None:
         wants = True
         q = out.slot.q or ""
-        ref = now_d
+        ref, q_from_customer = now_d, False
         for m in reversed(cust):
             if q and _canon(q) in _canon(m.text):
-                ref = m.ts.date()
+                ref, q_from_customer = m.ts.date(), True
                 break
-        d_rule = resolve_date(q, ref) if q else None
+        d_rule, strong = resolve_date_ex(q, ref) if q else (None, False)
         d_llm = date.fromisoformat(out.slot.d) if out.slot.d else None
         if d_rule and d_llm and d_rule != d_llm:
             trace["flags"].append(f"date conflict: rules {d_rule} vs llm {d_llm} for '{q}'")
-        slot_date = d_rule or d_llm
+            if strong:
+                slot_date, bookable = d_rule, q_from_customer
+            else:  # a weak rule match ("25 ko") never overrides the model, and nothing is booked
+                slot_date, bookable = d_llm, False
+        else:
+            slot_date = d_rule or d_llm
+            bookable = slot_date is not None and (
+                (q_from_customer and (d_rule == slot_date or names_day(q, slot_date)))
+                or customer_says(slot_date)
+            )
+        if slot_date and not bookable:
+            trace["flags"].append(
+                f"slot date {slot_date} not confirmed by a customer date phrase: not booked"
+            )
         window = resolve_window(q) if q else None
         window = window or out.slot.w
         if slot_date and slot_date < now_d:
@@ -256,9 +275,9 @@ async def process(
     elif intent in BOOKING_INTENTS:
         # the model gave no slot: look for one in the customer's own messages (latest first)
         for m in reversed(cust):
-            d = resolve_date(m.text, m.ts.date())
-            if d and d >= now_d:
-                wants, slot_date = True, d
+            d, strong = resolve_date_ex(m.text, m.ts.date())
+            if d and strong and d >= now_d:
+                wants, slot_date, bookable = True, d, True
                 w = resolve_window(m.text)
                 if w:
                     requested = {"date": d.isoformat(), "window": w}
@@ -323,7 +342,7 @@ async def process(
         intent=intent,
         summary=summary,
         escalate=escalate,
-        requested_slot=requested,
+        requested_slot=requested if bookable else None,
         wants_slot=wants,
     )
 
@@ -333,6 +352,8 @@ async def process(
         why_human.append("LLM unavailable")
     if wants and requested is None:
         why_human.append("slot asked but date/window unclear")
+    elif requested is not None and not bookable:
+        why_human.append("slot date not confirmed by the customer's own words")
     if ambiguous_vehicle:
         why_human.append("vehicle ambiguous")
     if customer is None and outage:

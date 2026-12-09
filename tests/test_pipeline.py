@@ -218,3 +218,163 @@ async def test_reschedule_of_service_has_issue_none() -> None:
     )
     assert t["intent"] == "reschedule" and t["issue_category"] == "none"
     assert t["booking"]["status"] == "booked" and t["urgency"] == "low"
+
+
+# ---- a slot is booked only from a date phrase in a customer message (new chats, not dev threads) ----
+PHONE = "+917232425978"  # C0001, Kia Seltos KA05RY5217
+
+
+def chat(now: str, *msgs: tuple[str, str, str]) -> Thread:
+    return Thread.model_validate(
+        {
+            "thread_id": "X900",
+            "dealership": "Sharma Motors Service, Bengaluru",
+            "now": now,
+            "messages": [
+                {
+                    "id": f"m{i}",
+                    "channel": "whatsapp",
+                    "sender": who,
+                    "phone": PHONE,
+                    "ts": ts,
+                    "type": "text",
+                    "text": text,
+                }
+                for i, (who, ts, text) in enumerate(msgs, 1)
+            ],
+        }
+    )
+
+
+async def run_chat(t: Thread, out: dict[str, Any]) -> tuple[dict[str, Any], FakeTools]:
+    tools = FakeTools()
+    ticket, _ = await process(t, tools, FakeLLM(out), SETTINGS)  # type: ignore[arg-type]
+    assert not list(VALIDATOR.iter_errors(ticket))
+    assert len(tools.tickets) == 1
+    return ticket, tools
+
+
+async def test_address_ordinal_never_becomes_a_booking() -> None:
+    t, tools = await run_chat(
+        chat(
+            "2027-01-14T18:00:00+05:30",
+            (
+                "customer",
+                "2027-01-14T17:40:00+05:30",
+                "Seltos ka pickup chahiye subah, HSR Layout 4th sector se. Din baad mein confirm karunga",
+            ),
+        ),
+        {"i": "pickup_drop", "ic": "periodic_service", "ask": True, "slot": None, "conf": 0.9},
+    )
+    assert t["requested_slot"] is None
+    assert t["booking"]["status"] == "awaiting_customer" and tools.tickets[0]["slot_id"] is None
+
+
+async def test_time_range_is_a_time_not_a_date() -> None:
+    t, _ = await run_chat(
+        chat(
+            "2027-01-14T18:00:00+05:30",
+            ("customer", "2027-01-14T17:40:00+05:30", "Kal shaam 6-7 baje Seltos le aaunga service ke liye"),
+        ),
+        {
+            "i": "service_booking",
+            "ic": "periodic_service",
+            "ask": True,
+            "conf": 0.9,
+            "slot": {"q": "Kal shaam 6-7 baje", "d": "2027-01-15", "w": "evening"},
+        },
+    )
+    assert t["requested_slot"] == {"date": "2027-01-15", "window": "evening"}
+    assert t["booking"]["status"] == "booked" and t["booking"]["slot_id"] == "S0115E"
+
+
+async def test_devanagari_time_range_is_a_time() -> None:
+    t, _ = await run_chat(
+        chat(
+            "2027-01-18T10:00:00+05:30",
+            ("customer", "2027-01-18T09:30:00+05:30", "गुरुवार शाम ६-७ बजे सर्विस के लिए गाड़ी ले आऊँगा"),
+        ),
+        {
+            "i": "service_booking",
+            "ic": "periodic_service",
+            "ask": True,
+            "conf": 0.9,
+            "slot": {"q": "गुरुवार शाम ६-७ बजे", "d": "2027-01-21", "w": "evening"},
+        },
+    )
+    assert t["requested_slot"] == {"date": "2027-01-21", "window": "evening"}
+    assert t["booking"]["slot_id"] == "S0121E"
+
+
+async def test_date_said_only_by_the_dealer_is_not_booked() -> None:
+    t, tools = await run_chat(
+        chat(
+            "2027-01-18T12:00:00+05:30",
+            ("customer", "2027-01-18T11:00:00+05:30", "Seltos ki service karni hai, slot bata dijiye"),
+            ("dealer", "2027-01-18T11:10:00+05:30", "Thursday 21 evening free hai sir"),
+            ("customer", "2027-01-18T11:20:00+05:30", "ok"),
+        ),
+        {
+            "i": "service_booking",
+            "ic": "periodic_service",
+            "ask": True,
+            "conf": 0.9,
+            "slot": {"q": "Thursday 21 evening", "d": "2027-01-21", "w": "evening"},
+        },
+    )
+    assert t["booking"]["status"] == "awaiting_customer" and tools.tickets[0]["slot_id"] is None
+    assert t["needs_human"]
+
+
+async def test_weak_rule_date_disagreeing_with_the_ai_is_never_booked() -> None:
+    t, tools = await run_chat(
+        chat(
+            "2027-01-18T12:00:00+05:30",
+            ("customer", "2027-01-18T11:00:00+05:30", "Pickup 25 ko kar lo subah"),
+        ),
+        {
+            "i": "pickup_drop",
+            "ic": "periodic_service",
+            "ask": True,
+            "conf": 0.9,
+            "slot": {"q": "25 ko kar lo subah", "d": "2027-01-26", "w": "morning"},
+        },
+    )
+    assert t["requested_slot"] == {"date": "2027-01-26", "window": "morning"}  # the AI's date is shown
+    assert t["booking"]["status"] == "awaiting_customer" and tools.tickets[0]["slot_id"] is None
+    assert t["needs_human"]
+
+
+async def test_strong_rule_date_still_beats_the_ai() -> None:
+    t, _ = await run_chat(
+        chat(
+            "2027-01-18T12:00:00+05:30",
+            ("customer", "2027-01-18T11:00:00+05:30", "Thursday subah service ke liye aaunga"),
+        ),
+        {
+            "i": "service_booking",
+            "ic": "periodic_service",
+            "ask": True,
+            "conf": 0.9,
+            "slot": {"q": "Thursday subah", "d": "2027-01-22", "w": "morning"},
+        },
+    )
+    assert t["requested_slot"] == {"date": "2027-01-21", "window": "morning"}
+    assert t["booking"]["slot_id"] == "S0121M"
+
+
+async def test_ai_date_named_by_the_customer_is_booked() -> None:
+    t, _ = await run_chat(
+        chat(
+            "2027-01-18T12:00:00+05:30",
+            ("customer", "2027-01-18T11:00:00+05:30", "Seltos service 21 pe rakh do subah"),
+        ),
+        {
+            "i": "service_booking",
+            "ic": "periodic_service",
+            "ask": True,
+            "conf": 0.9,
+            "slot": {"q": "21 pe rakh do subah", "d": "2027-01-21", "w": "morning"},
+        },
+    )
+    assert t["booking"]["slot_id"] == "S0121M" and not t["needs_human"]

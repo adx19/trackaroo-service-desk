@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agent.rules.dates import in_service_range, resolve_date, resolve_window
+from agent.rules.dates import in_service_range, names_day, resolve_date, resolve_date_ex, resolve_window
 
 MON11, TUE12, WED13, THU14, FRI15, SAT16 = (date(2027, 1, d) for d in (11, 12, 13, 14, 15, 16))
 
@@ -104,3 +104,95 @@ def test_next_weekday_is_in_the_following_week(ref: date, wd: int) -> None:
     assert got.weekday() == wd
     next_monday = ref + timedelta(days=7 - ref.weekday())
     assert next_monday <= got < next_monday + timedelta(days=7)
+
+
+# ---- address ordinals and time ranges are never dates (new wording, not from the dev threads) ----
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "HSR Layout 4th sector se pickup chahiye",
+        "Indiranagar 12th main, ghar ke saamne",
+        "Jayanagar 9th block, 3rd cross",
+        "BTM 2nd stage mein rehta hu",
+        "Whitefield phase 2 ko pickup",
+        "flat 3rd floor pe hai",
+        "27th main road, Sector 6",
+        "Vijay nagar 3rd phase mein ghar hai",
+        "Brigade Road 1st lane",
+        "सेक्टर 7 से पिकअप कर लेना",
+        "ब्लॉक 5 के पास वाला घर",
+        "subah 9-10 ke beech",
+        "6 se 7 baje aa jaunga",
+        "शाम ६-७ बजे",
+    ],
+)
+def test_address_ordinals_and_time_ranges_are_not_dates(expr: str) -> None:
+    assert resolve_date(expr, WED13) is None
+
+
+@pytest.mark.parametrize(
+    ("expr", "ref", "want"),
+    [
+        ("kal shaam 5-6 baje", THU14, FRI15),
+        ("aaj 4-5 pm", TUE12, TUE12),
+        ("Thursday 6 to 7 evening works", MON11, THU14),
+        ("गुरुवार शाम ६-७ बजे", MON11, THU14),
+        ("Friday ko HSR 2nd sector se pickup", TUE12, FRI15),
+        ("22 tareekh ko 4th cross wale ghar se", THU14, date(2027, 1, 22)),
+        ("Saturday, Koramangala 6th block, morning", WED13, SAT16),
+    ],
+)
+def test_dates_beside_addresses_and_time_ranges(expr: str, ref: date, want: date) -> None:
+    assert resolve_date(expr, ref) == want
+
+
+@pytest.mark.parametrize(
+    ("expr", "want"),
+    [
+        ("kal shaam 5-6 baje", "evening"),
+        ("aaj 4-5 pm", "evening"),
+        ("शाम ६-७ बजे", "evening"),
+        ("subah 9-10", "morning"),
+        ("shaam 7 baje", "evening"),
+        ("7 baje", "morning"),
+        ("shaam 7am", "morning"),
+    ],
+)
+def test_time_ranges_give_the_window(expr: str, want: str) -> None:
+    assert resolve_window(expr) == want
+
+
+@pytest.mark.parametrize(
+    ("expr", "strong"),
+    [
+        ("Thursday", True),
+        ("kal subah", True),
+        ("परसों", True),
+        ("20 tareekh", True),
+        ("21st", True),
+        ("16-Jan", True),
+        ("Jan 29", True),
+        ("21 ko", False),
+        ("19 se 26 ko", False),
+    ],
+)
+def test_date_match_strength(expr: str, strong: bool) -> None:
+    got, is_strong = resolve_date_ex(expr, WED13)
+    assert got is not None and is_strong is strong
+
+
+@pytest.mark.parametrize(
+    ("expr", "d", "want"),
+    [
+        ("service 24 pe rakh do subah", date(2027, 1, 24), True),
+        ("usko 27th kar dijiye", date(2027, 1, 27), True),
+        ("सर्विस २६ को रख दो", date(2027, 1, 26), True),
+        ("Friday works", date(2027, 1, 22), True),
+        ("service 24 pe rakh do subah", date(2027, 1, 25), False),
+        ("subah 9-10 baje", date(2027, 2, 9), False),
+        ("HSR 4th sector se", date(2027, 2, 4), False),
+        ("Friday works", date(2027, 1, 23), False),
+    ],
+)
+def test_phrase_names_the_day(expr: str, d: date, want: bool) -> None:
+    assert names_day(expr, d) is want
