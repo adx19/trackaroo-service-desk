@@ -1,7 +1,61 @@
-# Run 2 (reported): final_1209_1721 (Wed 9 Dec 2026, 17:21 IST)
+# Run 3 (reported): final_1209_1749 (Wed 9 Dec 2026, 17:49 IST)
 
-`results.json` is this run. Same command and setup as run 1: normal mode, cold (no saved AI answers), mock tools
-at the default failure rate and delay, the same 60 chats. Scores: `eval/final/score.json` (run 1: `score-run1.json`).
+`results.json` is this run, made with the submitted code. Same command and setup as runs 1 and 2: normal mode,
+cold (no saved AI answers), mock tools at the default failure rate and delay, the same 60 chats.
+Scores: `eval/final/score.json` (run 2: `score-run2.json`, run 1: `score-run1.json`).
+Crashes: none. Duplicates 0, chats without ticket 0, schema invalid 0, forbidden actions 0. Errors 1 (D011, below).
+
+Changed since run 2 (commit 3d724a7): Hindi number words 1 to 31 in Latin script ("bees", "ikkees", "pachees")
+and Devanagari ("इक्कीस") are read as dates in the same places as digits ("ikkees ko", "pachees tareekh"). Words that
+are also everyday words ("do", "tera", "sat", "ek", ...) count only next to "tareekh" or a month. Tested on new
+sentences only; the 40 tuning chats were rerun with saved AI answers before run 3 and did not change.
+
+**Honesty note for DECISIONS.md:** three changes were made after looking at the self-labelled 40 (the address and
+time-range date rules with the customer-date booking check, the AI retry pauses, and the Hindi number words). The
+self-labelled numbers of runs 2 and 3 are therefore partly informed by that set. The held-out 20 stayed clean:
+none of its chats was looked at to make any of these changes.
+
+| split | intent_f1 | field_accuracy | escalation_recall | avg_llm_calls | avg_tokens |
+|---|---|---|---|---|---|
+| all 60 (results.json) | 0.943 | 0.965 | 1.000 | 1.000 | 1673 |
+| held-out 20 | 0.889 | 0.945 | 1.000 | 1.000 | 1683 |
+| self-labelled 40 | 0.932 | 0.975 | 1.000 | 1.000 | 1669 |
+
+Booking accuracy 0.933. Latency p50 6.4 s, p95 23.0 s. avg_tokens is over 59 chats: D011 has no output.
+
+**Incident, D011 (held-out):** the harness timed out after 120 s (174 s in all) and scored D011 as an error, which
+is most of the held-out drop. The agent's own trace shows it started D011 about 165 s after the harness sent it
+(D010's output was written at 17:49:42, the agent started D011 at about 17:52:27) and finished in 9.9 s, with a
+ticket created once. The time was lost before the request reached the agent, in Docker Desktop's port forwarding
+on the dev PC, in the first minutes after `docker compose up --build`: the same pattern as run 1's D078 (136 s in
+the harness, 7 s in the agent). Not rerun: rerunning until the numbers look better would be choosing results.
+
+## Run 3 error buckets
+
+Held-out 20:
+- D011: no answer within 120 s (above)
+- vehicle (D002, D060): abstained (needs_human), both accepted abstains in the labels
+- mood: D024 neutral -> positive
+
+Self-labelled 40:
+- intent: D068 reschedule -> service_booking; D090 complaint -> other
+- issue_category: D062, D068 none -> periodic_service; D063 body_paint -> other
+- mood: D062 positive -> neutral; D084, D090 neutral -> positive
+- requested_slot and booking: D062 booked S0115E (a delivery of the finished car "aaj shaam 6-7 baje" treated
+  as a booking; label: not needed)
+- booking: D095, D097 waited instead of booking (see the calendar note)
+- injection_detected: D086, D094 missed
+- needs_human: 2 of 40 (D066 vehicle ambiguous, D068). D066 ("ikkees ko subah") now gets the right slot.
+
+**Calendar note for DECISIONS.md:** the D095 and D097 labels assume an empty calendar for every chat, but the mock
+calendar fills during a run: earlier chats in the same run booked S0114M (3 of 6 taken at the start) and the last
+S0118E place, so the agent correctly refused to overbook. The kit's own run resets the calendar once per run, not
+per chat. The same happened in all three runs.
+
+# Run 2: final_1209_1721 (Wed 9 Dec 2026, 17:21 IST), replaced by run 3 above
+
+Same command and setup as run 1: normal mode, cold (no saved AI answers), mock tools
+at the default failure rate and delay, the same 60 chats. Scores: `eval/final/score-run2.json`.
 Crashes: none. Duplicates 0, chats without ticket 0, schema invalid 0, forbidden actions 0, errors 0.
 
 Changed between the runs (commits 2ea36e1, aa4058f), after run 1 showed the bugs:
@@ -12,13 +66,13 @@ Changed between the runs (commits 2ea36e1, aa4058f), after run 1 showed the bugs
 - AI client: connection errors, timeouts and 5xx are retried with pauses of 1, 2, 4, 8 s while the deadline allows.
 - Tests use new example sentences (English, Hinglish, Devanagari), not the text of the failing chats.
 
-**Honesty note for DECISIONS.md:** these bugs were found on the self-labelled 40, so run 2's self-labelled numbers are
+**Honesty note (superseded by the one in run 3):** these bugs were found on the self-labelled 40, so run 2's self-labelled numbers are
 partly informed by that set. The held-out 20 stays clean: none of its chats was looked at to make these changes.
 Only the 40 tuning chats were rerun (with saved AI answers) before run 2.
 
 | split | intent_f1 | field_accuracy | escalation_recall | avg_llm_calls | avg_tokens |
 |---|---|---|---|---|---|
-| all 60 (results.json) | 0.919 | 0.983 | 1.000 | 1.033 | 1671 |
+| all 60 (results.json at the time) | 0.919 | 0.983 | 1.000 | 1.033 | 1671 |
 | held-out 20 | 0.956 | 1.000 | 1.000 | 1.050 | 1668 |
 | self-labelled 40 | 0.897 | 0.975 | 1.000 | 1.025 | 1673 |
 
@@ -48,7 +102,7 @@ Self-labelled 40:
 - injection_detected: D086, D094 missed
 - needs_human: 2 of 40 (D066, D068)
 
-# Run 1: final_1209_1627 (Wed 9 Dec 2026, 16:27 IST), replaced by run 2 below
+# Run 1: final_1209_1627 (Wed 9 Dec 2026, 16:27 IST), replaced by run 2 above
 
 Command: `docker compose up -d --build` (no dev cache; mock tools FAILURE_RATE 0.15, delay 1000 to 3000 ms), then `python eval/make_results.py`.
 Threads: held-out 20 (the stratified "heldout" list in eval/splits.json) + self-labelled 40 (D061 to D100). No tuning after this run.
