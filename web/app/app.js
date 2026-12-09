@@ -118,7 +118,7 @@ function renderQueue() {
     if (t.thread_id === state.selected) b.setAttribute("aria-current", "true");
     const top = document.createElement("span");
     top.className = "row-top";
-    const id = document.createElement("span"); id.className = "row-id"; id.textContent = t.thread_id;
+    const id = document.createElement("span"); id.className = "row-id"; id.translate = false; id.textContent = t.thread_id;
     const intent = document.createElement("span"); intent.className = "row-intent"; intent.textContent = word(t.intent);
     const time = document.createElement("span"); time.className = "row-time";
     time.textContent = r.received_at ? fmtTime.format(new Date(r.received_at)) : "";
@@ -450,7 +450,8 @@ function flash(type) {
   const marks = $$(`#messages .hl-${type}`);
   if (!marks.length) return;
   marks[0].scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  for (const m of marks) { m.classList.remove("flash"); void m.offsetWidth; m.classList.add("flash"); }
+  for (const m of marks) m.classList.remove("flash");
+  requestAnimationFrame(() => requestAnimationFrame(() => marks.forEach((m) => m.classList.add("flash"))));
 }
 
 function applyLegend() {

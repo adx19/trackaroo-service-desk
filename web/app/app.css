@@ -173,6 +173,7 @@ kbd {
 .filters [data-n] { font-variant-numeric: tabular-nums; color: var(--muted); }
 
 .queue-list { list-style: none; margin: 0; padding: var(--s2) 0; }
+.queue-list > li { content-visibility: auto; contain-intrinsic-size: auto 96px; }
 .row {
   display: grid; gap: 6px; width: 100%; text-align: left; cursor: pointer;
   padding: var(--s3) var(--s4); border: 0; background: none;
