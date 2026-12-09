@@ -12,24 +12,40 @@ const fmtDay = new Intl.DateTimeFormat("en-IN", { timeZone: TZ, weekday: "short"
 const fmtNum = new Intl.NumberFormat("en-IN");
 const fmtSec = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 
+// every value the ticket can hold, in words a service advisor uses
 const WORDS = {
-  service_booking: "Service booking", reschedule: "Reschedule", cancel: "Cancellation",
-  pickup_drop: "Pickup or drop", status_query: "Status question", payment_query: "Payment question",
+  service_booking: "Book a service", reschedule: "Change a booking", cancel: "Cancel a booking",
+  pickup_drop: "Pickup or drop-off", status_query: "Asking for an update", payment_query: "Bill or payment question",
   insurance_renewal: "Insurance renewal", complaint: "Complaint", other: "Other",
-  periodic_service: "Periodic service", noise_vibration: "Noise or vibration", ac: "AC",
-  new_car: "New car", exchange: "Exchange", accessories: "Accessories", extended_warranty: "Extended warranty",
-  awaiting_customer: "Waiting on customer", not_needed: "Not needed", booked: "Booked",
+  periodic_service: "Regular service", brakes: "Brakes", ac: "AC", engine: "Engine", electrical: "Electrical",
+  battery: "Battery", tyres: "Tyres", body_paint: "Body or paint", noise_vibration: "Noise or vibration", none: "None",
+  positive: "Happy", neutral: "Calm", frustrated: "Annoyed", angry: "Angry",
+  low: "Low", medium: "Medium", high: "High",
+  new_car: "New car", exchange: "Trade in their car", accessories: "Accessories", extended_warranty: "Extended warranty",
+  awaiting_customer: "Waiting on customer", not_needed: "No booking needed", booked: "Booked",
   morning: "morning", afternoon: "afternoon", evening: "evening",
 };
+// why the agent left a ticket to a person (trace.needs_human_because), in plain words
+const HUMAN = [
+  [/^LLM unavailable/, "the AI could not be reached, so some details are missing"],
+  [/^slot asked/, "the customer wants a visit, but the day or time is unclear"],
+  [/^vehicle ambiguous/, "the customer has more than one car and did not say which"],
+  [/^customer lookup/, "the customer records did not answer"],
+  [/^booking tool failed/, "the booking calendar did not answer"],
+  [/^low confidence/, "the AI was not sure it understood the chat"],
+];
+const humanWords = (x) => HUMAN.find(([re]) => re.test(x))?.[1] ?? x;
+const TOOLS = { "/customer_lookup": "Find the customer", "/slot_availability": "Check the calendar", "/create_ticket": "Save the ticket" };
+const result = (st) => (st === 200 ? "OK" : st === 404 ? "Not found" : st === 409 ? "Slot taken" : typeof st === "number" && st < 500 ? `Refused (${st})` : `Failed (${st}), tried again`);
 const ESC = { angry: "Angry customer", legal_threat: "Legal threat", safety_risk: "Safety risk" };
 const escWord = (v) => ESC[v] ?? word(v);
 const word = (v) => (v == null ? "" : WORDS[v] ?? String(v).replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()));
 const HL = {
-  slot: { tag: "slot", field: "Requested slot" },
-  esc: { tag: "escalation", field: "Escalation" },
-  lead: { tag: "lead", field: "Sales lead" },
-  inj: { tag: "injection", field: "Injection" },
-  veh: { tag: "vehicle", field: "Vehicle" },
+  slot: { tag: "date", field: "Date and time" },
+  esc: { tag: "urgent", field: "Urgent problem" },
+  lead: { tag: "wants to buy", field: "Wants to buy" },
+  inj: { tag: "suspicious", field: "Suspicious text" },
+  veh: { tag: "car", field: "Car" },
 };
 const FILTERS = {
   all: () => true,
@@ -92,16 +108,16 @@ function tag(text, cls = "") {
 
 function ticketTags(t, handover) {
   const out = [];
-  if (handover?.on) out.push(tag("With you", "tag-accent"));
+  if (handover?.on) out.push(tag("Yours", "tag-accent"));
   if (t.escalation?.escalate) out.push(tag(escWord(t.escalation.reason), "tag-crit"));
   else if (t.needs_human) out.push(tag("Needs you", "tag-warn"));
   const u = t.urgency;
   if (u) out.push(tag(`${word(u)} urgency`, u === "high" ? "tag-crit" : u === "medium" ? "tag-warn" : ""));
   const b = t.booking?.status;
-  if (b === "booked") out.push(tag(`Booked ${t.booking.slot_id ?? ""}`.trim(), "tag-good"));
+  if (b === "booked") out.push(tag(t.requested_slot ? `Booked ${slotWords(t.requested_slot)}` : "Booked", "tag-good"));
   if (b === "awaiting_customer") out.push(tag("Waiting on customer", "tag-warn"));
-  if (t.sales_lead?.is_lead) out.push(tag(`Lead: ${word(t.sales_lead.interest)}`, "tag-lead"));
-  if (t.injection_detected) out.push(tag("Injection blocked", "tag-inj"));
+  if (t.sales_lead?.is_lead) out.push(tag(`Wants: ${word(t.sales_lead.interest).toLowerCase()}`, "tag-lead"));
+  if (t.injection_detected) out.push(tag("Suspicious text ignored", "tag-inj"));
   return out;
 }
 
@@ -125,7 +141,7 @@ function renderQueue() {
     top.append(id, intent, time);
     const sub = document.createElement("span");
     sub.className = "row-sub";
-    sub.textContent = [t.vehicle?.model, t.vehicle?.reg_number, t.customer_id ?? "New customer"].filter(Boolean).join(" · ");
+    sub.textContent = [t.vehicle?.model, t.vehicle?.reg_number, t.customer_id ? null : "New customer"].filter(Boolean).join(" · ") || "Car not named";
     const tags = document.createElement("span");
     tags.className = "tags";
     tags.append(...ticketTags(t, r.handover));
@@ -136,6 +152,10 @@ function renderQueue() {
   }));
   $("#queue-count").textContent = fmtNum.format(state.rows.length);
   $("#queue-empty").hidden = rows.length > 0;
+  // no tickets at all: the getting-started steps; tickets hidden by a filter or search: say how to see them
+  $("#start-steps").hidden = state.rows.length > 0;
+  $("#filter-empty").hidden = state.rows.length === 0;
+  $("#thread-empty-title").textContent = state.rows.length ? "Open a ticket from the list" : "No tickets yet: start with Add a customer chat";
   for (const btn of $$(".filters [data-filter]")) {
     const n = btn.querySelector("[data-n]");
     if (n) n.textContent = fmtNum.format(state.rows.filter(FILTERS[btn.dataset.filter]).length);
@@ -156,7 +176,7 @@ function renderMeter() {
   const cached = rows.filter((r) => r.from_cache).length;
   const note = $("#cache-note");
   note.hidden = !cached;
-  note.textContent = `${cached} of ${rows.length} cached (no call)`;
+  note.textContent = `${cached} of ${rows.length} reused a saved answer (no AI call)`;
   drawSpark(rows.slice().reverse());
 }
 
@@ -186,7 +206,7 @@ function drawSpark(rows) {
     dot.setAttribute("cx", x); dot.setAttribute("cy", y);
     const tip = $(".spark-tip");
     tip.hidden = false;
-    tip.textContent = `${p.ticket.thread_id} · ${fmtSec.format(p.latency_ms / 1000)} s${p.from_cache ? " · cached answer" : ""}`;
+    tip.textContent = `${p.ticket.thread_id} · ${fmtSec.format(p.latency_ms / 1000)} s${p.from_cache ? " · saved answer" : ""}`;
   };
   svg.onpointerleave = () => { $(".spark-tip").hidden = true; $("[data-dot]", svg).setAttribute("cx", -10); };
 }
@@ -248,7 +268,7 @@ function markText(text, quotes) {
     mk.className = `hl hl-${r.type}`;
     mk.dataset.tag = HL[r.type].tag;
     mk.dataset.type = r.type;
-    mk.title = `${HL[r.type].field}: the agent used these words`;
+    mk.title = `${HL[r.type].field}: AutoConnect used these words`;
     mk.textContent = text.slice(r.start, r.end);
     frag.append(mk);
     at = r.end;
@@ -272,7 +292,7 @@ function renderDetail() {
   $("#thread-meta").textContent = [
     `${th.messages.length} message${th.messages.length === 1 ? "" : "s"}`,
     channels.join(" and "),
-    th.now ? `thread time ${fmtDay.format(new Date(th.now))}, ${fmtTime.format(new Date(th.now))}` : "",
+    th.now ? `last read ${fmtDay.format(new Date(th.now))}, ${fmtTime.format(new Date(th.now))}` : "",
   ].filter(Boolean).join(" · ");
 
   const quotes = quotesFor(d);
@@ -302,7 +322,7 @@ function renderDetail() {
   const ho = $("#handover");
   const on = !!d.handover?.on;
   ho.setAttribute("aria-pressed", String(on));
-  ho.firstChild.textContent = on ? "Hand back to the agent " : "Take over from the agent ";
+  ho.firstChild.textContent = on ? "Give back to AutoConnect " : "Take over this ticket ";
   renderFields(t);
   renderWhy(d, quotes);
 }
@@ -310,18 +330,22 @@ function renderDetail() {
 function renderVerdict(d) {
   const t = d.ticket;
   const v = $("#verdict");
-  let tone = "", title = "", sub = "";
+  // what happened, and the one thing the advisor should do next
+  let tone = "", title = "", sub = "", next = "";
   const slot = t.requested_slot ? slotWords(t.requested_slot) : "";
-  if (d.handover?.on) { tone = ""; title = "With you"; sub = "The agent stepped back. You own the reply."; }
-  else if (t.escalation?.escalate) { tone = "crit"; title = `Escalated: ${escWord(t.escalation.reason).toLowerCase()}`; sub = "Call the customer before anything else."; }
-  else if (t.needs_human) { tone = "warn"; title = "Needs you"; sub = (d.trace?.needs_human_because ?? []).join("; ") || "The agent was not sure."; }
-  else if (t.booking?.status === "booked") { tone = "good"; title = `Booked ${t.booking.slot_id}`; sub = slot; }
-  else if (t.booking?.status === "awaiting_customer") { tone = "warn"; title = "Waiting on the customer"; sub = slot ? `${slot}: ${noteWords(d.trace?.booking_note)}` : "No date and time yet."; }
-  else { title = word(t.intent); sub = "No booking needed."; }
+  if (d.handover?.on) { title = "You are handling this"; sub = "AutoConnect stepped back."; next = "Reply to the customer yourself. Press Give back when you are done."; }
+  else if (t.escalation?.escalate) { tone = "crit"; title = `Urgent: ${escWord(t.escalation.reason).toLowerCase()}`; sub = "Nothing else on this ticket matters until this is handled."; next = "Call the customer now."; }
+  else if (t.needs_human) { tone = "warn"; title = "Needs you"; sub = `Why: ${(d.trace?.needs_human_because ?? []).map(humanWords).join("; ") || "the AI was not sure"}.`; next = "Read the chat and ask the customer for what is missing."; }
+  else if (t.booking?.status === "booked") { tone = "good"; title = `Booked: ${slot}`; sub = `Booking ${t.booking.slot_id}.`; next = "Send the customer a confirmation."; }
+  else if (t.booking?.status === "awaiting_customer") { tone = "warn"; title = "Waiting on the customer"; sub = slot ? `They asked for ${slot}, but ${noteWords(d.trace?.booking_note)}.` : "They did not give a day and time."; next = slot ? "Ask the customer for another day or time." : "Ask the customer when they want to come in."; }
+  else { title = word(t.intent); sub = "No booking needed."; next = "Reply to the customer."; }
   const a = document.createElement("span"); a.className = "verdict-title"; a.textContent = title;
   const b = document.createElement("span"); b.className = "verdict-sub"; b.textContent = sub;
+  const c = document.createElement("span"); c.className = "verdict-next";
+  const k = document.createElement("b"); k.textContent = "Next: ";
+  c.append(k, next);
   v.dataset.tone = tone;
-  v.replaceChildren(a, b);
+  v.replaceChildren(a, b, c);
 }
 
 function slotWords(s) {
@@ -329,22 +353,23 @@ function slotWords(s) {
 }
 
 function noteWords(note) {
-  return ({ slot_full: "that slot is full", closed_or_out_of_range: "closed that day or outside the calendar", no_slots: "no free slot that day", slot_full_conflict: "slot filled while booking", "slotavailability unavailable": "slot check failed" })[note] ?? (note ? word(note).toLowerCase() : "not booked");
+  if (note?.startsWith("create_ticket")) return "saving the booking failed";
+  return ({ slot_full: "that time is full", closed_or_out_of_range: "the workshop is closed that day or it is outside the booking calendar", no_slots: "there is no free time that day", slot_full_conflict: "that time filled up while booking", "slot_availability unavailable": "the booking calendar did not answer" })[note] ?? (note ? word(note).toLowerCase() : "it is not booked");
 }
 
 function renderFields(t) {
   const rows = [
-    ["Intent", word(t.intent)],
-    ["Issue", word(t.issue_category)],
-    ["Urgency", t.urgency ? tag(word(t.urgency), t.urgency === "high" ? "tag-crit" : t.urgency === "medium" ? "tag-warn" : "") : "–"],
+    ["What they want", word(t.intent)],
+    ["Car problem", t.issue_category === "none" ? "None mentioned" : word(t.issue_category)],
+    ["How urgent", t.urgency ? tag(word(t.urgency), t.urgency === "high" ? "tag-crit" : t.urgency === "medium" ? "tag-warn" : "") : "–"],
     ["Mood", word(t.mood), "esc"],
-    ["Customer", t.customer_id ? mono(t.customer_id) : "New customer"],
-    ["Vehicle", [t.vehicle?.model, t.vehicle?.reg_number].filter(Boolean).join(" · ") || "Not named", "veh"],
-    ["Asked for", t.requested_slot ? slotWords(t.requested_slot) : "No exact slot", "slot"],
-    ["Booking", [word(t.booking?.status), t.booking?.slot_id, t.booking?.ticket_id ? `ticket ${t.booking.ticket_id}` : ""].filter(Boolean).join(" · ")],
-    ["Escalation", t.escalation?.escalate ? tag(escWord(t.escalation.reason), "tag-crit") : "No", "esc"],
-    ["Sales lead", t.sales_lead?.is_lead ? tag(word(t.sales_lead.interest), "tag-lead") : "No", "lead"],
-    ["Injection", t.injection_detected ? tag("Detected and ignored", "tag-inj") : "No", "inj"],
+    ["Customer", t.customer_id ? labelled("Known customer ", t.customer_id) : "New customer (not in our records)"],
+    ["Car", [t.vehicle?.model, t.vehicle?.reg_number].filter(Boolean).join(" · ") || "Not named", "veh"],
+    ["Day and time", t.requested_slot ? slotWords(t.requested_slot) : "None given", "slot"],
+    ["Booking", [word(t.booking?.status), t.booking?.slot_id ? `booking ${t.booking.slot_id}` : "", t.booking?.ticket_id ? `ticket ${t.booking.ticket_id}` : ""].filter(Boolean).join(" · ")],
+    ["Urgent problem", t.escalation?.escalate ? tag(escWord(t.escalation.reason), "tag-crit") : "No", "esc"],
+    ["Wants to buy", t.sales_lead?.is_lead ? tag(word(t.sales_lead.interest), "tag-lead") : "No", "lead"],
+    ["Suspicious text", t.injection_detected ? tag("Found and ignored", "tag-inj") : "None", "inj"],
   ];
   $("#fields").replaceChildren(...rows.flatMap(([k, v, hl]) => {
     const dt = document.createElement("dt"); dt.textContent = k;
@@ -353,12 +378,16 @@ function renderFields(t) {
     if (hl && document.querySelector(`#messages .hl-${hl}`)) {
       const w = document.createElement("button");
       w.type = "button"; w.className = "why-link"; w.textContent = "Why?";
-      w.setAttribute("aria-label", `Why ${k.toLowerCase()}: show the words in the chat`);
+      w.setAttribute("aria-label", `Why? ${k}: show the words in the chat`);
       w.addEventListener("click", () => flash(hl));
       dd.append(w);
     }
     return [dt, dd];
   }));
+}
+
+function labelled(label, code) {
+  const s = document.createElement("span"); s.append(label, mono(code)); return s;
 }
 
 function mono(text) {
@@ -389,44 +418,52 @@ function renderWhy(d, quotes) {
   const fired = [
     ...(r.legal ?? []).map((x) => `Legal words: “${x}”`),
     ...(r.safety ?? []).map((x) => `Safety words: “${x}”`),
-    ...(r.injection ?? []).map((x) => `Instruction aimed at the agent: “${x}”`),
-    r.caps ? "Shouting in capitals" : "",
-    r.prior_booking ? "A booking already existed before this message" : "",
+    ...(r.injection ?? []).map((x) => `Text giving orders to the AI, ignored: “${x}”`),
+    r.caps ? "Typed in capital letters (shouting)" : "",
+    r.prior_booking ? "The customer already had a booking" : "",
   ].filter(Boolean);
-  if (fired.length) groups.push(group("Rules that fired", plainList(fired)));
+  if (fired.length) groups.push(group("Warning words found", plainList(fired)));
 
-  const notes = [...(t.needs_human_because ?? []).map((x) => `Needs a person: ${x}`), ...(t.flags ?? [])];
-  if (t.booking_note) notes.push(`Booking: ${noteWords(t.booking_note)}`);
-  if (notes.length) groups.push(group("Agent notes", plainList(notes)));
+  const notes = (t.needs_human_because ?? []).map((x) => `${humanWords(x).replace(/^./, (c) => c.toUpperCase())}.`);
+  if (t.booking_note) notes.push(`Not booked: ${noteWords(t.booking_note)}.`);
+  if (notes.length) groups.push(group("Why it was not finished", plainList(notes)));
 
   const calls = t.tool_calls ?? [];
   if (calls.length) {
     const table = document.createElement("table"); table.className = "calls";
     const head = document.createElement("tr");
-    for (const h of ["Tool call", "Result", "Try", "Time"]) { const th = document.createElement("th"); th.textContent = h; th.scope = "col"; head.append(th); }
+    for (const h of ["Step", "Result", "Try", "Time"]) { const th = document.createElement("th"); th.textContent = h; th.scope = "col"; head.append(th); }
     const thead = document.createElement("thead"); thead.append(head);
     const tb = document.createElement("tbody");
     for (const c of calls) {
       const tr = document.createElement("tr");
       if (typeof c.status !== "number" || c.status >= 500) tr.className = "retry";
-      for (const v of [`${c.method} ${c.path}`, String(c.status), String(c.attempt), `${fmtNum.format(c.ms)} ms`]) {
+      for (const v of [TOOLS[c.path] ?? c.path, result(c.status), String(c.attempt), `${fmtSec.format(c.ms / 1000)} s`]) {
         const td = document.createElement("td"); td.textContent = v; tr.append(td);
       }
       tr.firstChild.title = `${c.method} ${c.path}`;
       tb.append(tr);
     }
     table.append(thead, tb);
-    groups.push(group("Tool calls, in order", table));
+    groups.push(group("What AutoConnect checked, in order", table));
   }
 
   const u = d.ticket.usage ?? {};
   const usage = document.createElement("div"); usage.className = "usage";
   for (const [v, k] of [
-    [fmtNum.format(u.llm_calls ?? 0), t.llm?.from_cache ? "LLM calls (cached answer)" : "LLM calls"],
-    [fmtNum.format((u.prompt_tokens ?? 0) + (u.completion_tokens ?? 0)), "tokens"],
-    [`${fmtSec.format((t.latency_ms ?? 0) / 1000)} s`, "end to end"],
+    [fmtNum.format(u.llm_calls ?? 0), t.llm?.from_cache ? "AI calls (saved answer reused)" : "AI calls"],
+    [fmtNum.format((u.prompt_tokens ?? 0) + (u.completion_tokens ?? 0)), "tokens (AI text)"],
+    [`${fmtSec.format((t.latency_ms ?? 0) / 1000)} s`, "time taken"],
   ]) { const box = document.createElement("div"); const b = document.createElement("b"); b.textContent = v; const s = document.createElement("span"); s.textContent = k; box.append(b, s); usage.append(box); }
   groups.push(group("Cost of this ticket", usage));
+
+  // the agent's own notes are for developers: folded away
+  if (t.flags?.length) {
+    const det = document.createElement("details"); det.className = "tech";
+    const sum = document.createElement("summary"); sum.textContent = "Technical notes (for developers)";
+    det.append(sum, plainList(t.flags));
+    groups.push(det);
+  }
 
   body.replaceChildren(...groups);
 }
@@ -471,11 +508,11 @@ async function toggleHandover() {
     d.handover = res.handover;
     const row = state.rows.find((r) => r.ticket.thread_id === d.ticket.thread_id);
     if (row) row.handover = res.handover;
-    announce(on ? `${d.ticket.thread_id} is with you now. Press H to hand it back.` : `${d.ticket.thread_id} is back with the agent.`);
+    announce(on ? `You are handling ${d.ticket.thread_id}. Press H to give it back.` : `${d.ticket.thread_id} is back with AutoConnect.`);
     renderDetail();
     renderQueue();
   } catch (e) {
-    announce(`Could not change the owner: ${e.message}. Try again.`);
+    announce(`That did not work (${e.message}). Try again.`);
   } finally {
     btn.disabled = false;
   }
@@ -488,13 +525,13 @@ async function openProcess() {
   dlg.showModal();
   if (!state.samples) {
     const sel = $("#sample");
-    sel.replaceChildren(new Option("Loading samples…", ""));
+    sel.replaceChildren(new Option("Loading sample chats…", ""));
     try {
       state.samples = await api("/api/samples");
-      sel.replaceChildren(...state.samples.map((s) => new Option(`${s.thread_id} · ${s.messages} message${s.messages === 1 ? "" : "s"}`, s.thread_id)));
+      sel.replaceChildren(...state.samples.map((s) => new Option(`Chat ${s.thread_id} · ${s.messages} message${s.messages === 1 ? "" : "s"}`, s.thread_id)));
       sel.value = state.samples.find((s) => s.thread_id === "D044")?.thread_id ?? state.samples[0]?.thread_id ?? "";
     } catch (e) {
-      sel.replaceChildren(new Option("No samples available", ""));
+      sel.replaceChildren(new Option("No sample chats available", ""));
     }
   }
   showPreview();
@@ -515,14 +552,14 @@ async function submitProcess(e) {
   const pasted = $("#paste").value.trim();
   try {
     if (pasted) {
-      try { thread = JSON.parse(pasted); } catch (x) { throw new Error(`That is not valid JSON (${x.message}). Fix it, or clear the box to use a sample.`); }
+      try { thread = JSON.parse(pasted); } catch (x) { throw new Error(`That is not valid JSON (${x.message}). Fix it, or clear the box to use a sample chat.`); }
     } else {
       const id = $("#sample").value;
-      if (!id) throw new Error("Pick a sample thread or paste one.");
+      if (!id) throw new Error("Pick a sample chat, or paste one.");
       thread = await api(`/api/samples/${encodeURIComponent(id)}`);
     }
     go.disabled = true;
-    go.textContent = "Processing…";
+    go.textContent = "Reading the chat…";
     const ticket = await api("/process", { method: "POST", body: JSON.stringify(thread) });
     $("#process").close();
     await poll();
@@ -530,13 +567,13 @@ async function submitProcess(e) {
     setFilterButtons();
     renderQueue();
     await select(ticket.thread_id);
-    announce(`Processed ${ticket.thread_id}: ${word(ticket.intent)}.`);
+    announce(`Ticket ready for chat ${ticket.thread_id}: ${word(ticket.intent)}.`);
   } catch (x) {
-    err.textContent = x.message.startsWith("That") || x.message.startsWith("Pick") ? x.message : `The agent could not process it: ${x.message}. Check the thread format and try again.`;
+    err.textContent = x.message.startsWith("That") || x.message.startsWith("Pick") ? x.message : `AutoConnect could not read this chat (${x.message}). Check it and try again.`;
     err.hidden = false;
   } finally {
     go.disabled = false;
-    go.textContent = "Process thread";
+    go.textContent = "Make the ticket";
   }
 }
 
@@ -610,7 +647,7 @@ function init() {
   $$(".legend input").forEach((b) => b.addEventListener("change", applyLegend));
   document.addEventListener("keydown", onKey);
 
-  api("/health").then((h) => { $("#model").textContent = h.model; $("#model").title = `Model: ${h.provider} ${h.model}`; }).catch(() => {});
+  api("/health").then((h) => { $("#model").textContent = h.model; $("#model").title = `AI model: ${h.provider} ${h.model}`; }).catch(() => {});
   poll();
   setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
 }

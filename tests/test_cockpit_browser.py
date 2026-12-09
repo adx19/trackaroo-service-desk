@@ -53,7 +53,7 @@ def test_handover_toggles_and_back(page) -> None:  # type: ignore[no-untyped-def
     pg, _ = page
     pg.keyboard.press("h")
     pg.wait_for_selector("#handover[aria-pressed=true]")
-    assert pg.locator("#verdict .verdict-title").inner_text() == "With you"
+    assert pg.locator("#verdict .verdict-title").inner_text() == "You are handling this"
     pg.keyboard.press("h")
     pg.wait_for_selector("#handover[aria-pressed=false]")
 

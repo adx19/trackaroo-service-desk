@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AutoConnect cockpit</title>
-<meta name="description" content="Service advisor cockpit: every customer thread turned into one ticket, with the words the agent relied on.">
+<meta name="description" content="The service advisor screen: every customer chat turned into one ticket, with the customer's words that led to it.">
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,61 +25,70 @@
     </div>
   </div>
 
-  <section class="meter" aria-label="Agent efficiency, last 20 tickets">
-    <div class="stat" id="stat-calls">
-      <span class="stat-label">LLM calls per ticket</span>
-      <span class="stat-value"><b data-v>–</b><span class="stat-target">target ≤ 3</span></span>
+  <section class="meter" aria-label="How the AI is doing, last 20 tickets">
+    <div class="stat" id="stat-calls" title="How many times the AI was asked per ticket, on average over the last 20 tickets. Fewer is cheaper.">
+      <span class="stat-label">AI calls per ticket</span>
+      <span class="stat-value"><b data-v>–</b><span class="stat-target">aim: 3 or fewer</span></span>
       <span class="bar" aria-hidden="true"><i data-bar></i><em class="bar-limit"></em></span>
       <span class="stat-note" id="cache-note" hidden></span>
     </div>
-    <div class="stat" id="stat-tokens">
-      <span class="stat-label">Tokens per ticket</span>
-      <span class="stat-value"><b data-v>–</b><span class="stat-target">target ≤ 4,000</span></span>
+    <div class="stat" id="stat-tokens" title="Tokens are the small pieces of text the AI reads and writes. This is the average per ticket over the last 20 tickets.">
+      <span class="stat-label">AI text per ticket (tokens)</span>
+      <span class="stat-value"><b data-v>–</b><span class="stat-target">aim: 4,000 or fewer</span></span>
       <span class="bar" aria-hidden="true"><i data-bar></i><em class="bar-limit"></em></span>
     </div>
-    <div class="stat stat-wide" id="stat-latency">
-      <span class="stat-label">Latency, median</span>
-      <span class="stat-value"><b data-v>–</b><span class="stat-target">limit 120 s</span></span>
-      <svg class="spark" viewBox="0 0 160 28" preserveAspectRatio="none" role="img" aria-label="Latency of the last 20 tickets"><path data-line d=""/><circle data-dot r="2.5" cx="-10" cy="-10"/></svg>
+    <div class="stat stat-wide" id="stat-latency" title="How long a ticket usually takes to make, from the chat arriving to the ticket being saved. The line shows the last 20 tickets.">
+      <span class="stat-label">Time to make a ticket</span>
+      <span class="stat-value"><b data-v>–</b><span class="stat-target">limit: 2 minutes</span></span>
+      <svg class="spark" viewBox="0 0 160 28" preserveAspectRatio="none" role="img" aria-label="Time taken by each of the last 20 tickets"><path data-line d=""/><circle data-dot r="2.5" cx="-10" cy="-10"/></svg>
       <span class="spark-tip" role="status" aria-live="off" hidden></span>
     </div>
   </section>
 
   <div class="top-actions">
-    <span class="model" id="model" translate="no" title="Model the agent uses">–</span>
-    <button class="btn btn-primary" id="open-process" type="button" aria-keyshortcuts="n">Process a thread <kbd>N</kbd></button>
-    <button class="btn btn-icon" id="open-help" type="button" aria-label="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
+    <span class="model" id="model" translate="no" title="The AI model AutoConnect uses">–</span>
+    <button class="btn btn-primary" id="open-process" type="button" aria-keyshortcuts="n">Add<span class="long"> a customer</span> chat <kbd>N</kbd></button>
+    <button class="btn" id="open-help" type="button" aria-keyshortcuts="?">Help</button>
   </div>
 </header>
 
 <div class="desk">
-  <nav class="queue" aria-label="Ticket queue">
+  <nav class="queue" aria-label="Tickets">
     <div class="queue-head">
-      <h1 class="queue-title">Queue <span id="queue-count" class="count">0</span></h1>
+      <h1 class="queue-title">Tickets <span id="queue-count" class="count">0</span></h1>
       <label class="search">
         <span class="visually-hidden">Search tickets</span>
-        <input id="search" type="search" name="q" autocomplete="off" spellcheck="false" placeholder="Search thread, intent, reg…" aria-keyshortcuts="/">
+        <input id="search" type="search" name="q" autocomplete="off" spellcheck="false" placeholder="Search by car, number plate or ticket…" aria-keyshortcuts="/">
       </label>
-      <div class="filters" role="tablist" aria-label="Filter the queue">
-        <button role="tab" type="button" data-filter="all" aria-selected="true">All</button>
-        <button role="tab" type="button" data-filter="needs" aria-selected="false">Needs you <span data-n></span></button>
-        <button role="tab" type="button" data-filter="booked" aria-selected="false">Booked <span data-n></span></button>
-        <button role="tab" type="button" data-filter="awaiting" aria-selected="false">Waiting <span data-n></span></button>
-        <button role="tab" type="button" data-filter="mine" aria-selected="false">Mine <span data-n></span></button>
+      <div class="filters" role="tablist" aria-label="Show only">
+        <button role="tab" type="button" data-filter="all" aria-selected="true" title="Every ticket">All</button>
+        <button role="tab" type="button" data-filter="needs" aria-selected="false" title="Urgent tickets and tickets the AI was not sure about">Needs you <span data-n></span></button>
+        <button role="tab" type="button" data-filter="booked" aria-selected="false" title="A service visit is booked">Booked <span data-n></span></button>
+        <button role="tab" type="button" data-filter="awaiting" aria-selected="false" title="Waiting for the customer to give a date or time">Waiting <span data-n></span></button>
+        <button role="tab" type="button" data-filter="mine" aria-selected="false" title="Tickets you took over">Yours <span data-n></span></button>
       </div>
     </div>
     <ol class="queue-list" id="queue" aria-label="Tickets, newest first"></ol>
     <div class="queue-empty" id="queue-empty" hidden>
-      <p>No tickets here yet.</p>
-      <button class="btn" type="button" data-open-process>Process a sample thread</button>
+      <div class="start" id="start-steps">
+        <h2>Get started</h2>
+        <p>AutoConnect reads a customer’s WhatsApp or SMS chat and fills in a service ticket for you.</p>
+        <ol>
+          <li>Add a customer chat. A list of sample chats is ready.</li>
+          <li>AutoConnect reads it, finds the car and books the date the customer asked for, if it is free.</li>
+          <li>Open the ticket, check it, and reply to the customer yourself.</li>
+        </ol>
+      </div>
+      <p id="filter-empty" hidden>No tickets match. Choose <b>All</b> above or clear the search.</p>
+      <button class="btn btn-primary" type="button" data-open-process>Add a customer chat</button>
     </div>
   </nav>
 
-  <main class="thread" id="thread" aria-label="Conversation">
+  <main class="thread" id="thread" aria-label="Customer chat">
     <div class="thread-empty" id="thread-empty">
-      <h2>Pick a ticket</h2>
-      <p>Each customer thread becomes one ticket. The words the agent relied on are marked in the chat.</p>
-      <p class="hint"><kbd>J</kbd> <kbd>K</kbd> move through the queue, <kbd>N</kbd> processes a new thread.</p>
+      <h2 id="thread-empty-title">Open a ticket from the list</h2>
+      <p>Each customer chat becomes one ticket. The chat shows here, with the customer’s words that led to the ticket in colour.</p>
+      <p class="hint">Tip: press <kbd>J</kbd> and <kbd>K</kbd> to move down and up the list.</p>
     </div>
     <div class="thread-body" id="thread-body" hidden>
       <div class="thread-head">
@@ -87,12 +96,13 @@
           <h2 id="thread-title">–</h2>
           <p class="thread-meta" id="thread-meta"></p>
         </div>
-        <div class="legend" role="group" aria-label="Show marks in the chat">
-          <label><input type="checkbox" data-hl="slot" checked><span class="key key-slot"></span>Slot</label>
-          <label><input type="checkbox" data-hl="esc" checked><span class="key key-esc"></span>Escalation</label>
-          <label><input type="checkbox" data-hl="lead" checked><span class="key key-lead"></span>Sales lead</label>
-          <label><input type="checkbox" data-hl="inj" checked><span class="key key-inj"></span>Injection</label>
-          <label><input type="checkbox" data-hl="veh" checked><span class="key key-veh"></span>Vehicle</label>
+        <div class="legend" role="group" aria-labelledby="legend-title">
+          <span class="legend-title" id="legend-title">Colours in the chat:</span>
+          <label title="The day and time the customer asked for"><input type="checkbox" data-hl="slot" checked><span class="key key-slot"></span>Date and time</label>
+          <label title="Anger, legal threats or safety risks"><input type="checkbox" data-hl="esc" checked><span class="key key-esc"></span>Urgent problem</label>
+          <label title="Interest in a new car, a trade-in, accessories or a warranty"><input type="checkbox" data-hl="lead" checked><span class="key key-lead"></span>Wants to buy</label>
+          <label title="Text that tries to give orders to the AI. AutoConnect ignores it."><input type="checkbox" data-hl="inj" checked><span class="key key-inj"></span>Suspicious text</label>
+          <label title="The car the chat is about"><input type="checkbox" data-hl="veh" checked><span class="key key-veh"></span>Car</label>
         </div>
       </div>
       <ol class="messages" id="messages"></ol>
@@ -100,15 +110,15 @@
   </main>
 
   <aside class="ticket" id="ticket" tabindex="-1" aria-label="Ticket">
-    <div class="ticket-empty" id="ticket-empty"><p>The ticket shows here.</p></div>
+    <div class="ticket-empty" id="ticket-empty"><p>The ticket AutoConnect filled in shows here, with what to do next.</p></div>
     <div id="ticket-body" hidden>
       <div class="verdict" id="verdict"></div>
       <div class="actions">
-        <button class="btn btn-primary" id="handover" type="button" aria-keyshortcuts="h">Take over from the agent <kbd>H</kbd></button>
+        <button class="btn btn-primary" id="handover" type="button" aria-keyshortcuts="h">Take over this ticket <kbd>H</kbd></button>
       </div>
       <dl class="fields" id="fields"></dl>
       <section class="why" id="why" aria-labelledby="why-title" tabindex="-1">
-        <h3 id="why-title">Why? <span class="why-sub">What the agent relied on</span></h3>
+        <h3 id="why-title">Why? <span class="why-sub">How AutoConnect decided</span></h3>
         <div id="why-body"></div>
       </section>
     </div>
@@ -119,38 +129,48 @@
 
 <dialog class="dialog" id="process" aria-labelledby="process-title">
   <form id="process-form" method="dialog" novalidate>
-    <h2 id="process-title">Process a thread</h2>
-    <p class="dialog-sub">Runs the agent on one thread exactly as <code>POST /process</code> does, with the live tools. One ticket comes back.</p>
+    <h2 id="process-title">Add a customer chat</h2>
+    <p class="dialog-sub">AutoConnect reads the chat, checks the booking calendar and makes one ticket. This usually takes under 30 seconds.</p>
     <label class="field">
-      <span>Sample thread</span>
+      <span>Pick a sample chat</span>
       <select id="sample" name="sample"></select>
     </label>
     <p class="sample-preview" id="sample-preview"></p>
     <details class="paste">
-      <summary>Or paste a thread as JSON</summary>
+      <summary>Or paste a chat (for developers, JSON format)</summary>
       <label class="field">
-        <span class="visually-hidden">Thread JSON</span>
+        <span class="visually-hidden">Chat as JSON</span>
         <textarea id="paste" name="thread" rows="8" spellcheck="false" autocomplete="off" placeholder='{"thread_id": "X001", "now": "…", "messages": […]}'></textarea>
       </label>
     </details>
     <p class="form-error" id="process-error" role="alert" hidden></p>
     <div class="dialog-actions">
       <button class="btn" type="button" data-close>Cancel</button>
-      <button class="btn btn-primary" id="process-go" type="submit">Process thread</button>
+      <button class="btn btn-primary" id="process-go" type="submit">Make the ticket</button>
     </div>
   </form>
 </dialog>
 
 <dialog class="dialog" id="help" aria-labelledby="help-title">
-  <h2 id="help-title">Keyboard</h2>
+  <h2 id="help-title">How to use AutoConnect</h2>
+  <ol class="help-steps">
+    <li><b>Pick a ticket</b> from the list on the left. <b>Needs you</b> shows the ones to look at first.</li>
+    <li><b>Read the chat</b> in the middle. The customer’s words that led to the ticket are in colour.</li>
+    <li><b>Check the ticket</b> on the right. The box at the top says what happened and what to do next.</li>
+    <li><b>Press Why?</b> next to any line to see the words in the chat it came from.</li>
+    <li><b>Take over</b> when you want to handle the customer yourself. AutoConnect never replies to customers; you do.</li>
+  </ol>
+  <h3>The numbers at the top</h3>
+  <p class="help-note">They show how the AI is doing over the last 20 tickets: how many times it was asked per ticket, how much text it read and wrote (tokens), and how long a ticket takes.</p>
+  <h3>Keyboard shortcuts</h3>
   <dl class="keys">
     <dt><kbd>J</kbd> / <kbd>K</kbd></dt><dd>Next / previous ticket</dd>
-    <dt><kbd>H</kbd></dt><dd>Take over from the agent, or hand back</dd>
+    <dt><kbd>H</kbd></dt><dd>Take over the ticket, or give it back</dd>
     <dt><kbd>W</kbd></dt><dd>Jump to “Why?”</dd>
-    <dt><kbd>N</kbd></dt><dd>Process a thread</dd>
-    <dt><kbd>/</kbd></dt><dd>Search the queue</dd>
-    <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Queue filters</dd>
-    <dt><kbd>Esc</kbd></dt><dd>Close a dialog, leave search</dd>
+    <dt><kbd>N</kbd></dt><dd>Add a customer chat</dd>
+    <dt><kbd>/</kbd></dt><dd>Search the tickets</dd>
+    <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>All, Needs you, Booked, Waiting, Yours</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Close this box, leave search</dd>
   </dl>
   <div class="dialog-actions"><button class="btn" type="button" data-close>Close</button></div>
 </dialog>
