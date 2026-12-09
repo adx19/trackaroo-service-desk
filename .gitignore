@@ -9,5 +9,5 @@ node_modules/
 .ruff_cache/
 .hypothesis/
 eval/.cache/
-eval/llm_ledger.json
+eval/llm_ledger.jsonl
 eval/runs/
