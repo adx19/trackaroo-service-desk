@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Literal, Protocol
 
+from agent.rules.dates import in_service_range
 from agent.tools.client import ToolResult
 
 
@@ -49,7 +51,9 @@ async def book(
     )
     failed, note = False, ""
 
-    if requested_slot is not None:
+    if requested_slot is not None and not in_service_range(date.fromisoformat(requested_slot["date"])):
+        note = "closed_or_out_of_range"  # Sunday or outside the slot calendar: nothing to check
+    elif requested_slot is not None:
         avail = await tools.slot(requested_slot["date"], requested_slot["window"])
         if avail.status == "ok" and avail.data and avail.data.get("available"):
             res = await tools.create_ticket({**body, "slot_id": avail.data["slot_id"]})

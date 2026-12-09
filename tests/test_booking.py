@@ -93,3 +93,9 @@ async def test_create_outage_reports_no_ticket_and_flags() -> None:
     b = await book(t, requested_slot={"date": "2027-01-16", "window": "afternoon"}, **ARGS)
     assert b.ticket_id is None and b.tool_failed
     assert b.status == "awaiting_customer" and b.slot_id is None
+
+
+async def test_closed_day_skips_availability_call() -> None:
+    t = FakeTools(None, [ok_ticket()])
+    b = await book(t, requested_slot={"date": "2027-01-17", "window": "morning"}, **ARGS)
+    assert b.status == "awaiting_customer" and t.slot_calls == [] and b.note == "closed_or_out_of_range"
