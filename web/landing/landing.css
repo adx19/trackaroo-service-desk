@@ -1,0 +1,139 @@
+/* Page CSS: only what sits inside a visual (the AutoConnect UI pieces) and the app-frame recipe. */
+
+:root {
+  /* the cockpit's own evidence colours (validated as a set) */
+  --ac-slot: #257de0;
+  --ac-esc: #ec4647;
+  --ac-lead: #008a17;
+  --ac-inj: #f2a600;
+  --ac-veh: #686868;
+  --ac-good: #0aac23;
+  --ac-crit: #dc3c3d;
+}
+
+/* the drawn UI speaks the page's text face */
+.ui { --ui-font: var(--font-text); }
+
+/* marks on the customer's words, as the cockpit draws them */
+.pc-hl { color: inherit; background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: inset 0 -2px 0 var(--c); border-radius: 2px; padding: 0 1px; }
+.pc-hl--slot { --c: var(--ac-slot); }
+.pc-hl--esc { --c: var(--ac-esc); }
+.pc-hl--lead { --c: var(--ac-lead); }
+.pc-hl--inj { --c: var(--ac-inj); background: color-mix(in srgb, var(--ac-inj) 22%, transparent); }
+.pc-hl--veh { --c: var(--ac-veh); background: none; box-shadow: none; border-bottom: 2px dashed var(--ac-veh); }
+
+/* hero collage pieces */
+.ly-collage .pc-msg, .ly-collage .pc-ticket, .ly-collage .pc-chip, .ly-collage .pc-calls { background: var(--bg); padding: 16px 20px; font-size: 15px; line-height: 1.5; }
+.pc-msg small { display: block; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+.pc-msg p { margin: 0; font-size: 17px; }
+.pc-ticket { border-left: 4px solid var(--ac-good); }
+.pc-ticket--crit { border-left-color: var(--ac-crit); }
+.pc-ticket__state { display: block; font: 500 20px/1.3 var(--font-display); margin-bottom: 10px; }
+.pc-crit { color: #a51d1e; }
+.pc-lead { color: #006c10; }
+.pc-ticket dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.pc-ticket dt { color: var(--muted); }
+.pc-ticket dd { margin: 0; }
+.ly-collage .pc-chip { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 12px 16px; }
+.pc-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.pc-dot--inj { background: var(--ac-inj); border-radius: 1px; }
+.pc-dot--esc { background: var(--ac-esc); }
+.pc-dot--lead { background: var(--ac-lead); }
+.ly-collage .pc-calls { display: grid; align-content: center; gap: 2px; font-size: 13px; padding: 10px 14px; background: var(--ink); color: var(--bg); }
+.pc-calls b { font-weight: 500; color: #8fd99b; }
+
+/* the app frame (sections-library.md, app-frame) */
+.app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+.ui-win__row.is-sel { background: color-mix(in srgb, var(--p-accent) 8%, transparent); box-shadow: inset 3px 0 0 var(--p-accent); }
+
+.ac-open { height: 100%; font-size: 13px; }
+.ac-open__head { display: flex; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--u-line); }
+.ac-open__head span { color: var(--u-muted, var(--muted)); }
+.ac-open__body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.ac-thread { list-style: none; margin: 0; padding: 16px 18px; display: grid; gap: 12px; align-content: start; }
+.ac-msg { max-width: 92%; }
+.ac-msg small { display: block; color: var(--u-muted, var(--muted)); font-size: 12px; margin-bottom: 3px; }
+.ac-msg p { margin: 0; padding: 9px 12px; background: var(--surface); border-radius: 3px; line-height: 1.5; }
+.ac-msg--dealer { justify-self: end; }
+.ac-msg--dealer p { background: var(--u-bg); border: 1px solid var(--u-line); }
+.ac-ticket { padding: 16px 18px; border-left: 1px solid var(--u-line); display: grid; gap: 12px; align-content: start; }
+.ac-verdict { margin: 0; padding: 10px 12px; border-left: 3px solid var(--ac-good); background: var(--surface); display: grid; }
+.ac-verdict b { font-size: 15px; font-weight: 600; }
+.ac-verdict span { color: var(--u-muted, var(--muted)); }
+.ac-ticket dl { display: grid; grid-template-columns: auto 1fr; gap: 0; margin: 0; }
+.ac-ticket dt, .ac-ticket dd { margin: 0; padding: 6px 0; border-bottom: 1px solid var(--u-line); }
+.ac-ticket dt { color: var(--u-muted, var(--muted)); padding-right: 12px; }
+.ac-take { display: block; text-align: center; padding: 9px; background: var(--p-accent); color: #fff; border-radius: 3px; font-weight: 500; }
+.ac-take kbd { font: inherit; font-size: 11px; border: 1px solid rgb(255 255 255 / .6); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+
+/* feature panels */
+#features .panel { --p-h: 260px; }
+#features .stage { display: grid; place-items: center; height: 100%; padding: var(--s-5); }
+.ft { width: min(440px, 100%); padding: 20px 22px; font-size: 15px; line-height: 1.5; display: grid; gap: 12px; }
+.ft p { margin: 0; }
+.ft__q { font-size: 17px; }
+.ft__slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ft__slots li { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; padding: 8px 12px; border: 1px solid var(--u-line); border-radius: 3px; font-size: 14px; }
+.ft__slots span { color: var(--u-muted, var(--muted)); }
+.ft__slots b { font-weight: 500; }
+.ft__slots .is-full { opacity: .55; text-decoration: line-through; }
+.ft__slots .is-booked { border-color: var(--ac-good); box-shadow: inset 3px 0 0 var(--ac-good); }
+.ft__slots .is-booked em { color: #006c10; font-style: normal; font-weight: 500; }
+.ft__slots em { font-style: normal; }
+.ft__state { font: 500 19px/1.3 var(--font-display); }
+.ft--esc .ft__state { color: #a51d1e; }
+.ft--lead .ft__state { color: #006c10; }
+.ft__quote { font-size: 16px; }
+.ft__fwd { font-size: 13px; color: var(--u-muted, var(--muted)); }
+.ft__meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.ft__meta span { font-size: 13px; padding: 3px 8px; border: 1px solid var(--u-line); border-radius: 3px; }
+
+/* the FAQ's handed-over ticket */
+.faq-panel { --p-h: 300px; }
+.faq-panel .stage { display: grid; place-items: center; height: 100%; padding: var(--s-5); }
+.ft--human .ft__state { color: var(--p-accent); }
+
+/* the diagram panel */
+.tools-panel { margin-top: var(--s-7); display: grid; place-items: center; }
+.tools-panel .dg { width: 100%; }
+
+/* workflow visuals (pinned-chapters frame) */
+.wf { width: min(520px, 92%); margin: auto; padding: 22px 24px; font-size: 15px; line-height: 1.55; display: grid; gap: 14px; }
+.mo-pc__visual { display: grid; place-items: center; background: var(--surface); }
+.wf p { margin: 0; }
+.wf__label { font-size: 13px; color: var(--u-muted, var(--muted)); }
+.wf__text { font-size: 18px; }
+.wf__out { display: flex; flex-wrap: wrap; gap: 6px; }
+.wf__out span { font-size: 13px; padding: 3px 8px; border: 1px solid var(--u-line); border-radius: 3px; }
+.wf table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.wf th { text-align: left; font-weight: 500; color: var(--u-muted, var(--muted)); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--u-line); }
+.wf td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--u-line); }
+.wf .is-fail td { color: #a51d1e; }
+.wf__state { font: 500 20px/1.3 var(--font-display); color: #006c10; padding-left: 10px; border-left: 3px solid var(--ac-good); }
+.wf dl { display: grid; grid-template-columns: auto 1fr; margin: 0; }
+.wf dt, .wf dd { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--u-line); }
+.wf dt { color: var(--u-muted, var(--muted)); padding-right: 16px; }
+
+@media (max-width: 1023px) {
+  /* the collage spans the wrap here: its pieces sit on its edges */
+  .ly-collage .pc-msg, .ly-collage .pc-chip { left: 0 !important; }
+  .ly-collage .pc-ticket, .ly-collage .pc-calls { left: auto !important; right: 0; }
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane--list::after { display: none; }
+  .app .ui-win__side { display: none; }
+  .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+  .ac-open__body { grid-template-columns: minmax(0, 1fr); }
+  .ac-ticket { display: none; }
+  #features .panel { --p-h: 200px; }
+}

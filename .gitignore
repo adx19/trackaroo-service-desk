@@ -11,3 +11,7 @@ node_modules/
 eval/.cache/
 eval/llm_ledger.jsonl
 eval/runs/
+
+# design-taste build state
+web/landing/.taste-skill/
+web/landing/shots/

@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -144,5 +145,12 @@ async def get_sample(thread_id: str) -> dict[str, Any]:
     return data
 
 
+@app.get("/app", include_in_schema=False)
+async def cockpit_redirect() -> RedirectResponse:
+    return RedirectResponse("/app/")
+
+
 if (WEB / "app").is_dir():
     app.mount("/app", StaticFiles(directory=WEB / "app", html=True), name="cockpit")
+if (WEB / "landing").is_dir():  # last: every route above wins over the landing page's files
+    app.mount("/", StaticFiles(directory=WEB / "landing", html=True), name="landing")

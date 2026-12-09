@@ -63,3 +63,10 @@ def test_cockpit_page_is_served(client: TestClient) -> None:
     assert r.status_code == 200
     assert "<main" in r.text
     assert client.get("/app").status_code in (200, 307)
+
+
+def test_landing_page_is_served_at_root(client: TestClient) -> None:
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "AutoConnect" in r.text
+    assert client.get("/health").json()["status"] == "ok"  # routes still win over the static mount
