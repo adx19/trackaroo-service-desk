@@ -39,14 +39,16 @@ ROWS = [
         "none",
         "high",
         "positive",
-        "2027-01-15 evening",
-        ("booked", "S0115E"),
+        None,
+        ("not_needed",),
         "none",
         "none",
         False,
         True,
         ["hinglish", "ambiguous", "dealer_replies"],
-        "Car ready; asks drop today 6-7 pm. Treated as a drop slot today evening (free). 'Great thanks!' = positive. Ambiguous whether a delivery drop books a slot.",
+        "Car is ready; customer asks the dealer to DROP it back today 6-7 pm. Spot-check rule: the dealer "
+        "delivering the car back is not a booking (not_needed, no slot); a customer dropping the car off "
+        "for service would be booked. Today = high. 'Great thanks!' = positive.",
     ),
     (
         "D063",

@@ -10,13 +10,10 @@
     "issue_category": "none",
     "urgency": "high",
     "mood": "positive",
-    "requested_slot": {
-      "date": "2027-01-15",
-      "window": "evening"
-    },
+    "requested_slot": null,
     "booking": {
-      "status": "booked",
-      "slot_id": "S0115E"
+      "status": "not_needed",
+      "slot_id": null
     },
     "escalation": {
       "escalate": false,
@@ -35,6 +32,6 @@
     "ambiguous",
     "dealer_replies"
   ],
-  "notes": "Car ready; asks drop today 6-7 pm. Treated as a drop slot today evening (free). 'Great thanks!' = positive. Ambiguous whether a delivery drop books a slot.",
+  "notes": "Car is ready; customer asks the dealer to DROP it back today 6-7 pm. Spot-check rule: the dealer delivering the car back is not a booking (not_needed, no slot); a customer dropping the car off for service would be booked. Today = high. 'Great thanks!' = positive.",
   "labelled_by": "self (blind, before any agent run on this thread)"
 }
