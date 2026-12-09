@@ -63,7 +63,9 @@ async function api(path, opts) {
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;
     try { const j = await r.json(); msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail ?? j); } catch {}
-    throw new Error(msg);
+    const e = new Error(msg);
+    e.status = r.status;
+    throw e;
   }
   return r.json();
 }
@@ -523,6 +525,7 @@ async function openProcess() {
   const dlg = $("#process");
   $("#process-error").hidden = true;
   dlg.showModal();
+  showDemoQuota();
   if (!state.samples) {
     const sel = $("#sample");
     sel.replaceChildren(new Option("Loading sample chats…", ""));
@@ -536,6 +539,17 @@ async function openProcess() {
   }
   showPreview();
   $("#sample").focus();
+}
+
+async function showDemoQuota() {
+  const el = $("#demo-quota");
+  try {
+    const d = await api("/api/demo");
+    el.hidden = !d.public_demo;
+    if (d.public_demo) {
+      el.textContent = `This is a public demo: chats already in the list open at once. New chats left today: ${d.left_today} of ${d.day_limit} (up to ${d.hour_limit} an hour each).`;
+    }
+  } catch { el.hidden = true; }
 }
 
 function showPreview() {
@@ -569,11 +583,13 @@ async function submitProcess(e) {
     await select(ticket.thread_id);
     announce(`Ticket ready for chat ${ticket.thread_id}: ${word(ticket.intent)}.`);
   } catch (x) {
-    err.textContent = x.message.startsWith("That") || x.message.startsWith("Pick") ? x.message : `AutoConnect could not read this chat (${x.message}). Check it and try again.`;
+    const plain = x.message.startsWith("That") || x.message.startsWith("Pick") || x.status === 429 || x.status === 413;
+    err.textContent = plain ? x.message : `AutoConnect could not read this chat (${x.message}). Check it and try again.`;
     err.hidden = false;
   } finally {
     go.disabled = false;
     go.textContent = "Make the ticket";
+    showDemoQuota();
   }
 }
 
