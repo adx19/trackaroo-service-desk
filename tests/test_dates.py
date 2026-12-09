@@ -196,3 +196,55 @@ def test_date_match_strength(expr: str, strong: bool) -> None:
 )
 def test_phrase_names_the_day(expr: str, d: date, want: bool) -> None:
     assert names_day(expr, d) is want
+
+
+# ---- Hindi number words 1 to 31, Latin script and Devanagari (new sentences) ----
+@pytest.mark.parametrize(
+    ("expr", "ref", "want"),
+    [
+        ("bees ko subah gaadi le aaunga", WED13, date(2027, 1, 20)),
+        ("ikkees tareekh ko aa jaunga", WED13, date(2027, 1, 21)),
+        ("pachees ko shaam theek rahega", WED13, date(2027, 1, 25)),
+        ("satrah ko nahi, unnees ko rakh lo", MON11, date(2027, 1, 19)),
+        ("chhabbis ko dopahar", WED13, date(2027, 1, 26)),
+        ("do tareekh ko", date(2027, 1, 20), date(2027, 2, 2)),
+        ("पच्चीस तारीख को सर्विस", WED13, date(2027, 1, 25)),
+        ("इक्कीस को सुबह आऊँगा", WED13, date(2027, 1, 21)),
+        ("तेईस को शाम", WED13, date(2027, 1, 23)),
+        ("atharah feb", WED13, date(2027, 2, 18)),
+    ],
+)
+def test_number_words_are_dates(expr: str, ref: date, want: date) -> None:
+    assert resolve_date(expr, ref) == want
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "gaadi ki service kar do",
+        "do din mein ready ho jayegi?",
+        "ek baar check kar lo",
+        "tera number do please",
+        "teen ghante lagenge kya",
+        "bees hazaar ka bill aaya",
+        "पाँच मिनट में पहुँचता हूँ",
+        "nau baje tak chhod dunga",
+        "chhe se saat baje ke beech",
+        "sat sri akal ji",
+    ],
+)
+def test_number_words_that_are_not_dates(expr: str) -> None:
+    assert resolve_date(expr, WED13) is None
+
+
+@pytest.mark.parametrize(
+    ("expr", "d", "want"),
+    [
+        ("pachees pe rakh do", date(2027, 1, 25), True),
+        ("उनतीस को", date(2027, 1, 29), True),
+        ("bees ko", date(2027, 1, 21), False),
+        ("kar do", date(2027, 2, 2), False),
+    ],
+)
+def test_number_word_names_the_day(expr: str, d: date, want: bool) -> None:
+    assert names_day(expr, d) is want

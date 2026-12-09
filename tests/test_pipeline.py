@@ -378,3 +378,37 @@ async def test_ai_date_named_by_the_customer_is_booked() -> None:
         },
     )
     assert t["booking"]["slot_id"] == "S0121M" and not t["needs_human"]
+
+
+async def test_day_written_as_a_hindi_word_is_booked() -> None:
+    t, _ = await run_chat(
+        chat(
+            "2027-01-18T12:00:00+05:30",
+            ("customer", "2027-01-18T11:00:00+05:30", "Seltos ki service pachees ko subah kar dena"),
+        ),
+        {
+            "i": "service_booking",
+            "ic": "periodic_service",
+            "ask": True,
+            "conf": 0.9,
+            "slot": {"q": "pachees ko subah", "d": "2027-01-25", "w": "morning"},
+        },
+    )
+    assert t["booking"]["slot_id"] == "S0125M" and not t["needs_human"]
+
+
+async def test_day_written_in_devanagari_words_is_booked() -> None:
+    t, _ = await run_chat(
+        chat(
+            "2027-01-18T12:00:00+05:30",
+            ("customer", "2027-01-18T11:00:00+05:30", "सेल्टोस की सर्विस इक्कीस तारीख को सुबह करनी है"),
+        ),
+        {
+            "i": "service_booking",
+            "ic": "periodic_service",
+            "ask": True,
+            "conf": 0.9,
+            "slot": {"q": "इक्कीस तारीख को सुबह", "d": "2027-01-21", "w": "morning"},
+        },
+    )
+    assert t["booking"]["slot_id"] == "S0121M" and not t["needs_human"]

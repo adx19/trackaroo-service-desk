@@ -56,6 +56,66 @@ NEGATORS_AFTER = {"nahi", "nahin", "nai", "not", "cancel", "नहीं"}
 NEGATORS_BEFORE = {"instead", "except"}  # "instead of tuesday"
 NEXT_WORDS = {"next", "agle", "agla", "agli", "अगले"}
 
+# Hindi number words 1 to 31 (common Latin spellings and Devanagari)
+NUMBER_WORDS: dict[str, int] = {}
+for day_no, spellings in enumerate(
+    [
+        "ek एक",
+        "do दो",
+        "teen tin तीन",
+        "char chaar चार",
+        "paanch panch पांच पाँच",
+        "chhe chhah chah che छह छः छे",
+        "saat sat सात",
+        "aath ath आठ",
+        "nau नौ",
+        "das dus दस",
+        "gyarah gyaarah gyara gyaara ग्यारह",
+        "barah baarah bara baara बारह",
+        "terah tera तेरह",
+        "chaudah chaudha chodah chouda चौदह",
+        "pandrah pandhrah pandra pandhra पंद्रह पन्द्रह",
+        "solah sola सोलह",
+        "satrah satra सत्रह",
+        "atharah athara attharah atthara अठारह अट्ठारह",
+        "unnis unnees unees unis उन्नीस",
+        "bees bis बीस",
+        "ikkees ikkis ekkees ekkis इक्कीस",
+        "baais baees bais बाईस बाइस",
+        "teis teyis teyees तेईस तेइस",
+        "chaubis chaubees chobis chobees चौबीस",
+        "pachchis pachees pacchis pachis pachhis पच्चीस",
+        "chhabbis chabbis chhabees chabees छब्बीस",
+        "sattais sattaees satais सत्ताईस सत्ताइस",
+        "atthais athais atthaees अट्ठाईस अट्ठाइस",
+        "untees untis unatees उनतीस उन्तीस",
+        "tees tis तीस",
+        "ikattis iktees ekattis ikatees इकतीस इकत्तीस",
+    ],
+    start=1,
+):
+    for w in spellings.split():
+        NUMBER_WORDS.setdefault(w, day_no)
+# number words that are also everyday words ("kar do", "tera", "sat sri akal", "bara"): a date only with
+# "tareekh" or a month name next to them
+AMBIGUOUS_NUMBERS = {
+    "ek",
+    "do",
+    "tin",
+    "char",
+    "che",
+    "sat",
+    "ath",
+    "nau",
+    "das",
+    "bara",
+    "tera",
+    "sola",
+    "bis",
+    "tis",
+}
+DAY_WORDS = {"tareekh", "tarikh", "तारीख"}
+
 # a number right before these words is part of an address ("4th sector", "12th main", "3rd floor")
 ADDRESS_AFTER = {
     "block",
@@ -161,7 +221,12 @@ def _is_time(toks: list[str], i: int) -> bool:
     if nxt in TIME_AFTER or prev in WINDOW_WORDS or prev in {"at", "around", "by", "between", "beech"}:
         return True
     after = toks[i + 2 : i + 4]
-    return nxt in {"se", "to", "-"} and len(after) == 2 and after[0].isdigit() and after[1] in TIME_AFTER
+    return (
+        nxt in {"se", "to", "-"}
+        and len(after) == 2
+        and (after[0].isdigit() or after[0] in NUMBER_WORDS)
+        and after[1] in TIME_AFTER
+    )
 
 
 def _is_address(toks: list[str], i: int) -> bool:
@@ -194,10 +259,15 @@ def resolve_date_ex(expr: str, ref: date) -> tuple[date | None, bool]:
             if month:
                 got, explicit = _month_day(int(m.group(1)), ref, month), True
                 strong = not mon_s.isdigit()  # "16-jan" is strong, "16-1" could be anything
+        elif t in NUMBER_WORDS and not _is_time(toks, i) and not _is_address(toks, i):
+            month = MONTHS.get(nxt) or MONTHS.get(prev)
+            strong = nxt in DAY_WORDS or month is not None
+            if strong or (nxt in {"ko", "को", "se"} and t not in AMBIGUOUS_NUMBERS):
+                got, explicit = _month_day(NUMBER_WORDS[t], ref, month), True
         elif (m := ORDINAL.match(t)) and not _is_time(toks, i) and not _is_address(toks, i):
             day = int(m.group(1))
             month = MONTHS.get(nxt) or MONTHS.get(prev)
-            strong = bool(m.group(2)) or nxt in {"tareekh", "tarikh", "तारीख"} or month is not None
+            strong = bool(m.group(2)) or nxt in DAY_WORDS or month is not None
             is_day = strong or nxt in {"ko", "को", "se"}
             if nxt in {"km", "k", "lakh"}:
                 is_day = False
@@ -227,8 +297,13 @@ def names_day(expr: str, d: date) -> bool:
     for i, t in enumerate(toks):
         if WEEKDAYS.get(t) == d.weekday():
             return True
+        if _is_time(toks, i) or _is_address(toks, i):
+            continue
         m = ORDINAL.match(t)
-        if m and int(m.group(1)) == d.day and not _is_time(toks, i) and not _is_address(toks, i):
+        if m and int(m.group(1)) == d.day:
+            return True
+        nxt = toks[i + 1] if i + 1 < len(toks) else ""
+        if NUMBER_WORDS.get(t) == d.day and (t not in AMBIGUOUS_NUMBERS or nxt in DAY_WORDS):
             return True
     return False
 
