@@ -135,5 +135,27 @@
   .app > .app__pane + .app__pane { border-top: 0; }
   .ac-open__body { grid-template-columns: minmax(0, 1fr); }
   .ac-ticket { display: none; }
-  #features .panel { --p-h: 200px; }
+  #features .panel { --p-h: 160px; }
+  #features .stage { padding: var(--s-3); }
+  .ft { padding: 14px 16px; gap: 8px; font-size: 14px; }
+  .wf { padding: 14px 16px; gap: 8px; font-size: 14px; }
+  .wf__text { font-size: 15px; }
+  .wf td, .wf dt, .wf dd { padding-block: 5px; }
+}
+
+/* under 360px the bar holds the mark, the main button and the menu button: the name stays for screen readers */
+@media (max-width: 359px) {
+  .nav .nav__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* on a phone the workflow steps stand still (no pin): the section still takes its two screens */
+@media (max-width: 639px) {
+  main > section#workflow { min-height: calc(2 * 100svh); min-height: calc(2 * 100lvh); }
+}
+
+/* on a phone the collage keeps its two main pieces, side by side in height, so none covers another's words */
+@media (max-width: 639px) {
+  .ly-collage .pc-chip, .ly-collage .pc-calls { display: none; }
+  .ly-collage .pc-msg { width: 78% !important; top: 0 !important; }
+  .ly-collage .pc-ticket { width: 78% !important; top: auto !important; bottom: 0; }
 }
