@@ -12,12 +12,13 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from agent.config import Settings
+from agent.demo import MAX_CHARS, MAX_MESSAGES, DemoLimiter
 from agent.llm.client import LLMClient
 from agent.models import Thread
 from agent.pipeline import process
@@ -30,10 +31,21 @@ RECENT_MAX = 300
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_DIRS = [ROOT / "dev" / "labelled" / "threads", ROOT / "dev" / "unlabelled" / "threads"]
 WEB = ROOT / "web"
+LIMITER = DemoLimiter(settings.demo_day_limit, settings.demo_hour_limit)
+
+
+def load_preload(path: Path) -> int:
+    """Put already processed chats in the queue (the demo site keeps nothing on disk between restarts)."""
+    records: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8"))
+    for rec in records:
+        RECENT[rec["ticket"]["thread_id"]] = {k: rec[k] for k in ("thread", "ticket", "trace", "received_at")}
+    return len(records)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if settings.preload_path:
+        load_preload(settings.preload_path)
     async with httpx.AsyncClient() as tools_http, httpx.AsyncClient() as llm_http:
         state["tools_http"] = tools_http
         key = settings.llm_api_key.get_secret_value()
@@ -68,8 +80,21 @@ async def health() -> dict[str, Any]:
     }
 
 
+def visitor(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    return fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+
+
 @app.post("/process")
-async def process_thread(thread: Thread) -> dict[str, Any]:
+async def process_thread(thread: Thread, request: Request) -> dict[str, Any]:
+    if settings.public_demo:
+        seen = RECENT.get(thread.thread_id)
+        if seen and seen["thread"] == thread.model_dump(mode="json"):
+            return dict(seen["ticket"])  # a chat already in the list: its ticket, no AI call
+        if len(thread.messages) > MAX_MESSAGES or sum(len(m.text) for m in thread.messages) > MAX_CHARS:
+            raise HTTPException(413, f"This demo takes chats of up to {MAX_MESSAGES} messages.")
+        if reason := LIMITER.check(visitor(request)):
+            raise HTTPException(429, reason)
     tools = ToolClient(settings.mock_tools_url, state["tools_http"], Deadline(settings.deadline_s))
     ticket, trace = await process(thread, tools, state["llm"], settings)
     trace["tool_calls"] = tools.log
@@ -83,6 +108,18 @@ async def process_thread(thread: Thread) -> dict[str, Any]:
     while len(RECENT) > RECENT_MAX:
         RECENT.popitem(last=False)
     return ticket
+
+
+@app.get("/api/demo")
+async def demo() -> dict[str, Any]:
+    if not settings.public_demo:
+        return {"public_demo": False}
+    return {
+        "public_demo": True,
+        "left_today": LIMITER.left_today(),
+        "day_limit": LIMITER.day_limit,
+        "hour_limit": LIMITER.hour_limit,
+    }
 
 
 @app.get("/api/tickets")

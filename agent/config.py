@@ -23,3 +23,8 @@ class Settings(BaseSettings):
     mock_tools_url: str = "http://localhost:8081"
     deadline_s: float = 110.0
     confidence_floor: float = 0.5
+    # public demo site only (off by default): new-chat limits and the chats shown at start
+    public_demo: bool = False
+    demo_day_limit: int = 20
+    demo_hour_limit: int = 3
+    preload_path: Path | None = None
