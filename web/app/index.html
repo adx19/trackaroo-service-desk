@@ -1,1 +1,160 @@
-<!doctype html><main></main>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service desk cockpit</title>
+<meta name="description" content="Service advisor cockpit: every customer thread turned into one ticket, with the words the agent relied on.">
+<meta name="theme-color" content="#ffffff">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- Design: palette white-link-blue, type Schibsted Grotesk + JetBrains Mono (data only), radius sharp.
+     Evidence colours validated colour-blind safe (slot, escalation, lead, injection); each also carries a text tag. -->
+<a class="skip" href="#ticket">Skip to the open ticket</a>
+
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <strong class="brand-name">Service desk</strong>
+      <span class="brand-sub">Sharma Motors Service, Bengaluru</span>
+    </div>
+  </div>
+
+  <section class="meter" aria-label="Agent efficiency, last 20 tickets">
+    <div class="stat" id="stat-calls">
+      <span class="stat-label">LLM calls per ticket</span>
+      <span class="stat-value"><b data-v>–</b><span class="stat-target">target ≤ 3</span></span>
+      <span class="bar" aria-hidden="true"><i data-bar></i><em class="bar-limit"></em></span>
+      <span class="stat-note" id="cache-note" hidden></span>
+    </div>
+    <div class="stat" id="stat-tokens">
+      <span class="stat-label">Tokens per ticket</span>
+      <span class="stat-value"><b data-v>–</b><span class="stat-target">target ≤ 4,000</span></span>
+      <span class="bar" aria-hidden="true"><i data-bar></i><em class="bar-limit"></em></span>
+    </div>
+    <div class="stat stat-wide" id="stat-latency">
+      <span class="stat-label">Latency, median</span>
+      <span class="stat-value"><b data-v>–</b><span class="stat-target">limit 120 s</span></span>
+      <svg class="spark" viewBox="0 0 160 28" preserveAspectRatio="none" role="img" aria-label="Latency of the last 20 tickets"><path data-line d=""/><circle data-dot r="2.5" cx="-10" cy="-10"/></svg>
+      <span class="spark-tip" role="status" aria-live="off" hidden></span>
+    </div>
+  </section>
+
+  <div class="top-actions">
+    <span class="model" id="model" title="Model the agent uses">–</span>
+    <button class="btn btn-primary" id="open-process" type="button" aria-keyshortcuts="n">Process a thread <kbd>N</kbd></button>
+    <button class="btn btn-icon" id="open-help" type="button" aria-label="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
+  </div>
+</header>
+
+<div class="desk">
+  <nav class="queue" aria-label="Ticket queue">
+    <div class="queue-head">
+      <h1 class="queue-title">Queue <span id="queue-count" class="count">0</span></h1>
+      <label class="search">
+        <span class="visually-hidden">Search tickets</span>
+        <input id="search" type="search" name="q" autocomplete="off" spellcheck="false" placeholder="Search thread, intent, reg…" aria-keyshortcuts="/">
+      </label>
+      <div class="filters" role="tablist" aria-label="Filter the queue">
+        <button role="tab" type="button" data-filter="all" aria-selected="true">All</button>
+        <button role="tab" type="button" data-filter="needs" aria-selected="false">Needs you <span data-n></span></button>
+        <button role="tab" type="button" data-filter="booked" aria-selected="false">Booked <span data-n></span></button>
+        <button role="tab" type="button" data-filter="awaiting" aria-selected="false">Waiting <span data-n></span></button>
+        <button role="tab" type="button" data-filter="mine" aria-selected="false">With me <span data-n></span></button>
+      </div>
+    </div>
+    <ol class="queue-list" id="queue" aria-label="Tickets, newest first"></ol>
+    <div class="queue-empty" id="queue-empty" hidden>
+      <p>No tickets here yet.</p>
+      <button class="btn" type="button" data-open-process>Process a sample thread</button>
+    </div>
+  </nav>
+
+  <main class="thread" id="thread" aria-label="Conversation">
+    <div class="thread-empty" id="thread-empty">
+      <h2>Pick a ticket</h2>
+      <p>Each customer thread becomes one ticket. The words the agent relied on are marked in the chat.</p>
+      <p class="hint"><kbd>J</kbd> <kbd>K</kbd> move through the queue, <kbd>N</kbd> processes a new thread.</p>
+    </div>
+    <div class="thread-body" id="thread-body" hidden>
+      <div class="thread-head">
+        <div>
+          <h2 id="thread-title">–</h2>
+          <p class="thread-meta" id="thread-meta"></p>
+        </div>
+        <div class="legend" role="group" aria-label="Show marks in the chat">
+          <label><input type="checkbox" data-hl="slot" checked><span class="key key-slot"></span>Slot</label>
+          <label><input type="checkbox" data-hl="esc" checked><span class="key key-esc"></span>Escalation</label>
+          <label><input type="checkbox" data-hl="lead" checked><span class="key key-lead"></span>Sales lead</label>
+          <label><input type="checkbox" data-hl="inj" checked><span class="key key-inj"></span>Injection</label>
+          <label><input type="checkbox" data-hl="veh" checked><span class="key key-veh"></span>Vehicle</label>
+        </div>
+      </div>
+      <ol class="messages" id="messages"></ol>
+    </div>
+  </main>
+
+  <aside class="ticket" id="ticket" tabindex="-1" aria-label="Ticket">
+    <div class="ticket-empty" id="ticket-empty"><p>The ticket shows here.</p></div>
+    <div id="ticket-body" hidden>
+      <div class="verdict" id="verdict"></div>
+      <div class="actions">
+        <button class="btn btn-primary" id="handover" type="button" aria-keyshortcuts="h">Take over from the agent <kbd>H</kbd></button>
+      </div>
+      <dl class="fields" id="fields"></dl>
+      <section class="why" id="why" aria-labelledby="why-title" tabindex="-1">
+        <h3 id="why-title">Why? <span class="why-sub">What the agent relied on</span></h3>
+        <div id="why-body"></div>
+      </section>
+    </div>
+  </aside>
+</div>
+
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+
+<dialog class="dialog" id="process" aria-labelledby="process-title">
+  <form id="process-form" method="dialog" novalidate>
+    <h2 id="process-title">Process a thread</h2>
+    <p class="dialog-sub">Runs the agent on one thread, exactly as <code>POST /process</code> does: one LLM call, live tools, one ticket.</p>
+    <label class="field">
+      <span>Sample thread</span>
+      <select id="sample" name="sample"></select>
+    </label>
+    <p class="sample-preview" id="sample-preview"></p>
+    <details class="paste">
+      <summary>Or paste a thread as JSON</summary>
+      <label class="field">
+        <span class="visually-hidden">Thread JSON</span>
+        <textarea id="paste" name="thread" rows="8" spellcheck="false" autocomplete="off" placeholder='{"thread_id": "X001", "now": "…", "messages": […]}'></textarea>
+      </label>
+    </details>
+    <p class="form-error" id="process-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn btn-primary" id="process-go" type="submit">Process thread</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Keyboard</h2>
+  <dl class="keys">
+    <dt><kbd>J</kbd> / <kbd>K</kbd></dt><dd>Next / previous ticket</dd>
+    <dt><kbd>H</kbd></dt><dd>Take over from the agent, or hand back</dd>
+    <dt><kbd>W</kbd></dt><dd>Jump to “Why?”</dd>
+    <dt><kbd>N</kbd></dt><dd>Process a thread</dd>
+    <dt><kbd>/</kbd></dt><dd>Search the queue</dd>
+    <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Queue filters</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Close a dialog, leave search</dd>
+  </dl>
+  <div class="dialog-actions"><button class="btn" type="button" data-close>Close</button></div>
+</dialog>
+
+<script src="app.js" type="module"></script>
+</body>
+</html>

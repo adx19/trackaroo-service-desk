@@ -7,7 +7,10 @@ requires-python = ">=3.13"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-markers = ["integration: needs the mock tools running on localhost:8081"]
+markers = [
+  "integration: needs the mock tools running on localhost:8081",
+  "browser: needs the agent on localhost:8000 with tickets, and Chromium",
+]
 
 [tool.ruff]
 line-length = 110
