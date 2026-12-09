@@ -547,7 +547,7 @@ async function showDemoQuota() {
     const d = await api("/api/demo");
     el.hidden = !d.public_demo;
     if (d.public_demo) {
-      el.textContent = `This is a public demo: chats already in the list open at once. New chats left today: ${d.left_today} of ${d.day_limit} (up to ${d.hour_limit} an hour each).`;
+      el.textContent = `This is a public demo: chats already in the list open at once. New chats left today: ${d.left_today} of ${d.day_limit}, ${d.hour_limit} an hour per person.`;
     }
   } catch { el.hidden = true; }
 }
