@@ -148,7 +148,7 @@ kbd {
   height: calc(100dvh - var(--top-h));
 }
 .queue, .thread, .ticket { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.queue { border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; }
+.queue { border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; scroll-padding-top: 210px; }
 .ticket { border-left: 1px solid var(--line); padding: var(--s5); }
 .ticket:focus { outline: none; }
 

@@ -65,7 +65,7 @@
         <button role="tab" type="button" data-filter="needs" aria-selected="false">Needs you <span data-n></span></button>
         <button role="tab" type="button" data-filter="booked" aria-selected="false">Booked <span data-n></span></button>
         <button role="tab" type="button" data-filter="awaiting" aria-selected="false">Waiting <span data-n></span></button>
-        <button role="tab" type="button" data-filter="mine" aria-selected="false">With me <span data-n></span></button>
+        <button role="tab" type="button" data-filter="mine" aria-selected="false">Mine <span data-n></span></button>
       </div>
     </div>
     <ol class="queue-list" id="queue" aria-label="Tickets, newest first"></ol>
@@ -120,7 +120,7 @@
 <dialog class="dialog" id="process" aria-labelledby="process-title">
   <form id="process-form" method="dialog" novalidate>
     <h2 id="process-title">Process a thread</h2>
-    <p class="dialog-sub">Runs the agent on one thread, exactly as <code>POST /process</code> does: one LLM call, live tools, one ticket.</p>
+    <p class="dialog-sub">Runs the agent on one thread exactly as <code>POST /process</code> does, with the live tools. One ticket comes back.</p>
     <label class="field">
       <span>Sample thread</span>
       <select id="sample" name="sample"></select>
