@@ -159,3 +159,8 @@
   .ly-collage .pc-msg { width: 78% !important; top: 0 !important; }
   .ly-collage .pc-ticket { width: 78% !important; top: auto !important; bottom: 0; }
 }
+
+/* on a phone the three step pictures share the section's second screen, so no empty band is left under them */
+@media (max-width: 639px) {
+  #workflow .mo-pc__visual { min-height: 318px; }
+}
