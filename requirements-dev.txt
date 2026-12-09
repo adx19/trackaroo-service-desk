@@ -1,0 +1,11 @@
+-r agent/requirements.txt
+requests==2.34.2
+pytest==9.2.0
+pytest-asyncio==1.5.0
+hypothesis==6.170.35
+respx==0.23.1
+ruff==0.17.6
+mypy==2.4.1
+pip-audit==2.10.1
+types-jsonschema==4.26.0.20261006
+types-requests==2.33.0.20261030

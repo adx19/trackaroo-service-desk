@@ -4,3 +4,10 @@ __pycache__/
 eval/outputs/
 .venv/
 node_modules/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+eval/.cache/
+eval/llm_ledger.json
+eval/runs/
